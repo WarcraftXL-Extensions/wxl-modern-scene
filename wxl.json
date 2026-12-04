@@ -1,0 +1,10 @@
+{
+  "manifest": 1,
+  "extension": {
+    "id": "wxl-modern-scene",
+    "version": "0.1.0",
+    "abi": "1.3",
+    "entry": "wxl-modern-scene.dll"
+  },
+  "license": "GPL-3.0-or-later"
+}

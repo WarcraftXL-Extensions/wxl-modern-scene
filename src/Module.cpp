@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// wxl-modern-scene: the world's depth and view-space normals, readable as textures every frame, for every extension.
+// Entry point: settings, the render events, the client's release of its device resources, the wxl.scene service.
+
+#include "OcclusionRuntime.hpp"
+#include "Runtime.hpp"
+#include "SceneSettings.settings.hpp"
+#include "api/Service.hpp"
+
+#include <wxl/CoreServices.hpp>
+#include <wxl/Intercept.hpp>
+#include <wxl/offsets/CGxDeviceD3d.hpp>
+#include <wxl/wxl.hpp>
+
+using namespace wxl;
+
+namespace dev = wxl::offsets::CGxDeviceD3d;
+
+class SceneExtension : public Extension
+{
+    Settings<SceneSettings> settings;
+    Interception            releasing;
+    Interception            released;
+
+    void OnStart() override
+    {
+        settings.Start();
+        scene::Runtime& runtime = scene::Runtime::Get();
+        runtime.SetSettings(&settings.Values());
+        scene::OcclusionRuntime::Get().SetSettings(&settings.Values());
+
+        // The client releases its device resources itself before it resets the device (ISceneBegin after a lost
+        // device, DeviceWM on a resize) or destroys it, and OnDeviceLost only comes later, from the Reset: the
+        // engine's default-depth pointer, which holds the INTZ surface while the world is drawn, must be its own
+        // again before the client releases it.
+        releasing = Intercept<dev::IReleaseD3dResourcesFn, dev::IReleaseD3dResources>().Before(
+            [](auto& call) { scene::Runtime::Get().ClientReleasing(call.template Arg<0>(), call.template Arg<2>()); });
+        released = Intercept<dev::IReleaseD3dResourcesFn, dev::IReleaseD3dResources>().After(
+            [](auto&) { scene::Runtime::Get().ClientReleased(); });
+        if (!releasing || !released)
+            Log::Warn("CGxDeviceD3d::IReleaseD3dResources could not be intercepted: the scene is released at the "
+                      "client's Reset only (OnDeviceLost)");
+
+        if (!scene::service::Publish()) Log::Warn("the wxl.scene service could not be published");
+        if (!scene::service::PublishOcclusion()) Log::Warn("the wxl.scene.occlusion service could not be published");
+        else Log::Info("service wxl.scene.occlusion v{} published{}", WXL_SCENE_OCCLUSION_API_VERSION,
+                       settings->Occlusion ? "" : "; switched off by the Occlusion setting");
+        Log::Info("service wxl.scene v{} published; {}", WXL_SCENE_API_VERSION,
+                  settings->Enabled ? "the depth is captured from the first world pass" : "switched off by the Enabled setting");
+        // The device is probed, and the line saying how the depth is made is written, at the first frame that has one.
+    }
+
+    void OnFrame(void* device) override { scene::Runtime::Get().OnDevice(device); }
+    void OnWorldRender(void* device) override
+    {
+        scene::Runtime::Get().WorldRender(device);
+        scene::OcclusionRuntime::Get().WorldRender(device);
+    }
+    void OnLiquidRender(const LiquidRenderArgs&) override { scene::Runtime::Get().LiquidRender(); }
+    void OnWorldSceneEnd(void*, void*) override { scene::Runtime::Get().WorldSceneEnd(); }
+    void OnWorldRenderEnd(void* device) override
+    {
+        scene::OcclusionRuntime::Get().WorldRenderEnd();
+        scene::Runtime::Get().WorldRenderEnd(device);
+    }
+    void OnEndScene(void*) override { scene::Runtime::Get().FrameEnd(); }
+    void OnDeviceLost(void*, void* params) override
+    {
+        scene::OcclusionRuntime::Get().DeviceLost();
+        scene::Runtime::Get().DeviceLost(params);
+    }
+    void OnWorldEnter(MapId) override { scene::OcclusionRuntime::Get().WorldChanged(); }
+    void OnWorldLeave(MapId) override { scene::OcclusionRuntime::Get().WorldChanged(); }
+    void OnDeviceReset(void*, void*) override { scene::Runtime::Get().DeviceReset(); }
+};
+
+Export<SceneExtension> extension;
