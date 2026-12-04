@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Publishing wxl.scene, wxl.scene.occlusion and wxl.scene.fog.
+// Publishing wxl.scene, wxl.scene.occlusion, wxl.scene.fog and wxl.maplight.
 
 #pragma once
 
+#include <wxl/abi/MapLight.h>
 #include <wxl/abi/Scene.h>
 #include <wxl/abi/SceneFog.h>
 
@@ -15,4 +16,6 @@ namespace scene::service
     bool PublishOcclusion();
     /// Publishes wxl.scene.fog.
     bool PublishFog();
+    /// Publishes wxl.maplight.
+    bool PublishMapLight();
 }

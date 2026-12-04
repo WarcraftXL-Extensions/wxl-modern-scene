@@ -84,3 +84,17 @@ set(WXL_FOG_STYLES_FILE "$ENV{WXL_FOG_STYLES_FILE}" CACHE FILEPATH "A fog_styles
 wxl_add_unit_test(wxl-modern-scene-fog-styles-file-test SOURCES FogStylesFileTest.cpp LINK wxl-modern-scene-fog)
 set_tests_properties(wxl-modern-scene-fog-styles-file-test PROPERTIES SKIP_RETURN_CODE 77
                      ENVIRONMENT "WXL_FOG_STYLES_FILE=${WXL_FOG_STYLES_FILE}")
+
+# The map lights (src/maplight): the light file reader, the client's point light terms, the rules, the flicker, which lights a draw
+# is offered, the rows a vertex program reads and a spot light's cone, on made-up files (no client, no data). With
+# WXL_MAP_LIGHTS in the environment (light file paths, ';' between) each real file too: read whole, its tiles against its
+# positions, every light given usable terms; without it that part is skipped.
+wxl_add_unit_test(wxl-modern-scene-maplight-test SOURCES MapLightsTest.cpp LINK wxl-modern-scene-maplight)
+# The answers kept from one frame to the next (Kept.hpp) against the same answers worked out again.
+wxl_add_unit_test(wxl-modern-scene-maplight-kept-test SOURCES MapLightKeptTest.cpp LINK wxl-modern-scene-maplight)
+# The wxl.maplight contract on made-up maps: every query of the table and of its C++ wrapper, the colour scale, the stamps, the
+# answers kept for a chunk. The wrapper includes the SDK's service header, which includes windows.h.
+wxl_add_unit_test(wxl-modern-scene-maplight-service-test SOURCES MapLightServiceTest.cpp LINK wxl-modern-scene-maplight)
+target_compile_definitions(wxl-modern-scene-maplight-service-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+# A draw's places filled again by the lights' choice, the kept choices, the draw's counts and the probe.
+wxl_add_unit_test(wxl-modern-scene-maplight-draw-test SOURCES MapLightDrawTest.cpp LINK wxl-modern-scene-maplight)

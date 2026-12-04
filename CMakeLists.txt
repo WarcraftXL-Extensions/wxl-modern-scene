@@ -48,6 +48,27 @@ set_target_properties(wxl-modern-scene-fog PROPERTIES
 target_include_directories(wxl-modern-scene-fog PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(wxl-modern-scene-fog PUBLIC wxl-modern-scene-light WarcraftXL::sdk)
 
+# The map lights' maths and bookkeeping: the retail map's light file read, the lights made from it (the client's point lights and
+# the rows the vertex programs read), which lights a draw, a box or a chunk is offered, the answers kept from one frame to the
+# next, and the wxl.maplight table. No client code. The DLL and the tests link it. The contract's headers are the SDK's
+# (wxl/abi/MapLight.h, wxl/MapLight.hpp).
+add_library(wxl-modern-scene-maplight STATIC
+    src/maplight/LightFile.cpp
+    src/maplight/LightMath.cpp
+    src/maplight/LightGrids.cpp
+    src/maplight/Pool.cpp
+    src/maplight/Probe.cpp
+    src/maplight/State.cpp
+    src/maplight/Queries.cpp
+    src/maplight/Choose.cpp
+    src/maplight/Table.cpp)
+set_target_properties(wxl-modern-scene-maplight PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_include_directories(wxl-modern-scene-maplight PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(wxl-modern-scene-maplight PUBLIC WarcraftXL::sdk)
+
 # The Direct3D 9 side: the passes of the scene and of the occlusion, and the programs. programs/*.hlsl are embedded as
 # text (wxl_embed_text) and compiled at run time by wxl/d3d9/Programs.hpp; no shader compiler is needed to build. The DLL
 # and the GPU tests link it.
@@ -79,16 +100,20 @@ wxl_add_extension(wxl-modern-scene
         src/fog/FogFrame.cpp
         src/fog/FogStyleFile.cpp
         src/fog/ViewDistance.cpp
+        src/maplight/MapLightFrame.cpp
+        src/maplight/MapLightReport.cpp
+        src/maplight/MapLightSelect.cpp
     MANIFEST wxl.json
-    SETTINGS src/SceneSettings.hpp src/LightSettings.hpp src/FogSettings.hpp
-    LINK WarcraftXL::game wxl-modern-scene-gpu wxl-modern-scene-light wxl-modern-scene-fog)
+    SETTINGS src/SceneSettings.hpp src/LightSettings.hpp src/FogSettings.hpp src/MapLightSettings.hpp
+    LINK WarcraftXL::game wxl-modern-scene-gpu wxl-modern-scene-light wxl-modern-scene-fog wxl-modern-scene-maplight)
 target_include_directories(wxl-modern-scene PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-# windows.h, included by the fog state's files, must not define min and max.
+# windows.h, included by the fog state's and the map lights' files, must not define min and max.
 target_compile_definitions(wxl-modern-scene PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 enable_testing()
 wxl_add_load_test(wxl-modern-scene ARGS
     --expect-log "wxl-modern-scene: service wxl.scene v1 published; the depth is captured from the first world pass"
     --expect-log "wxl-modern-scene: service wxl.scene.occlusion v1 published"
-    --expect-log "wxl-modern-scene: service wxl.scene.fog v1 published; the state is computed at the start of each world frame")
+    --expect-log "wxl-modern-scene: service wxl.scene.fog v1 published; the state is computed at the start of each world frame"
+    --expect-log "wxl-modern-scene: service wxl.maplight v1 published; the map's lights are read when the world enters a map")
 add_subdirectory(tests)

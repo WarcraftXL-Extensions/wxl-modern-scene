@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // wxl-modern-scene: the world's depth and view-space normals, readable as textures every frame, for every extension.
 // Entry point: settings, the compile of the programs before the device exists, the render events, the client's release
-// of its device resources, the wxl.scene service, the light feed, the fog state.
+// of its device resources, the wxl.scene service, the light feed, the fog state, the map lights.
 
 #include "FogSettings.settings.hpp"
 #include "LightSettings.settings.hpp"
+#include "MapLightSettings.settings.hpp"
 #include "OcclusionRuntime.hpp"
 #include "Runtime.hpp"
 #include "SceneSettings.settings.hpp"
@@ -12,6 +13,8 @@
 #include "fog/FogFrame.hpp"
 #include "gpu/Programs.hpp"
 #include "light/LightFeed.hpp"
+#include "maplight/MapLightFrame.hpp"
+#include "maplight/MapLightSelect.hpp"
 
 #include <wxl/CoreServices.hpp>
 #include <wxl/Intercept.hpp>
@@ -24,12 +27,14 @@ namespace dev = wxl::offsets::CGxDeviceD3d;
 
 class SceneExtension : public Extension
 {
-    Settings<SceneSettings> settings;
-    Settings<LightSettings> lightSettings;
-    Settings<FogSettings>   fogSettings;
-    scene::light::Feed      lightFeed;
-    Interception            releasing;
-    Interception            released;
+    Settings<SceneSettings>    settings;
+    Settings<LightSettings>    lightSettings;
+    Settings<FogSettings>      fogSettings;
+    Settings<MapLightSettings> mapLightSettings;
+    scene::light::Feed         lightFeed;
+    scene::maplight::Hooks     mapLightHooks;
+    Interception               releasing;
+    Interception               released;
 
     void OnStart() override
     {
@@ -64,6 +69,12 @@ class SceneExtension : public Extension
         fogSettings.Start();
         scene::fog::Start(&fogSettings.Values());
 
+        // The map lights: the map's light file read when the world enters a map, its lights given to the client's draws after the
+        // client's own selection and to the draws of the extensions that read them through wxl.maplight.
+        mapLightSettings.Start();
+        scene::maplight::Start(&mapLightSettings.Values());
+        mapLightHooks.Start();
+
         if (!scene::service::Publish()) Log::Warn("the wxl.scene service could not be published");
         if (!scene::service::PublishOcclusion()) Log::Warn("the wxl.scene.occlusion service could not be published");
         else Log::Info("service wxl.scene.occlusion v{} published{}", WXL_SCENE_OCCLUSION_API_VERSION,
@@ -71,6 +82,9 @@ class SceneExtension : public Extension
         if (!scene::service::PublishFog()) Log::Warn("the wxl.scene.fog service could not be published");
         else Log::Info("service wxl.scene.fog v{} published; the state is computed at the start of each world frame",
                        WXL_SCENE_FOG_API_VERSION);
+        if (!scene::service::PublishMapLight()) Log::Warn("the wxl.maplight service could not be published");
+        else Log::Info("service wxl.maplight v{} published; the map's lights are read when the world enters a map",
+                       WXL_MAP_LIGHT_API_VERSION);
         Log::Info("service wxl.scene v{} published; {}", WXL_SCENE_API_VERSION,
                   settings->Enabled ? "the depth is captured from the first world pass" : "switched off by the Enabled setting");
         // The device is probed, and the line saying how the depth is made is written, at the first frame that has one.
@@ -80,6 +94,7 @@ class SceneExtension : public Extension
     void OnWorldRender(void* device) override
     {
         scene::fog::WorldFrame();
+        scene::maplight::WorldFrame();
         scene::Runtime::Get().WorldRender(device);
         scene::OcclusionRuntime::Get().WorldRender(device);
     }
@@ -97,7 +112,11 @@ class SceneExtension : public Extension
         scene::Runtime::Get().DeviceLost(params);
     }
     void OnWorldEnter(MapId) override { scene::OcclusionRuntime::Get().WorldChanged(); }
-    void OnWorldLeave(MapId) override { scene::OcclusionRuntime::Get().WorldChanged(); }
+    void OnWorldLeave(MapId) override
+    {
+        scene::OcclusionRuntime::Get().WorldChanged();
+        scene::maplight::WorldLeave();
+    }
     void OnDeviceReset(void*, void*) override { scene::Runtime::Get().DeviceReset(); }
 };
 

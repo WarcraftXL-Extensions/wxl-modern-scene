@@ -5,7 +5,9 @@
 #include "OcclusionRuntime.hpp"
 #include "Runtime.hpp"
 #include "fog/FogFrame.hpp"
+#include "maplight/Table.hpp"
 
+#include <wxl/MapLight.hpp>
 #include <wxl/Scene.hpp>
 #include <wxl/SceneFog.hpp>
 #include <wxl/SceneOcclusion.hpp>
@@ -62,4 +64,6 @@ namespace scene::service
     bool PublishOcclusion() { return wxl::Publish<wxl::SceneOcclusion>(&g_occlusion); }
 
     bool PublishFog() { return wxl::Publish<wxl::SceneFog>(&g_fog); }
+
+    bool PublishMapLight() { return wxl::Publish<wxl::MapLight>(&maplight::Table()); }
 }
