@@ -77,4 +77,8 @@ namespace scene::fog::view
         const float now = Raw();
         return std::isfinite(now) && now > 1.0f && now < 100000.0f ? now : 0.0f;
     }
+
+    bool Cut() { return g_lowered; }
+
+    float ClientFarClip() { return g_client; }
 }

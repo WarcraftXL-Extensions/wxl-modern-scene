@@ -42,6 +42,7 @@ class SceneExtension : public Extension
     Interception               releasing;
     Interception               released;
     Interception               mapObjectsDrawn;
+    Listener                   worldFrame;
     Listener                   postFollow;
     Listener                   postLiquid;
     Listener                   postWorldEnd;
@@ -97,6 +98,14 @@ class SceneExtension : public Extension
         // extensions' handlers of the event (the height fog and the water are drawn there), the sun shafts and the colour
         // grading at the world's end after theirs (the fog's and the water's ends), before the interface. Changed() is
         // raised for every setting of the extension: the passes take theirs again.
+        // The fog's state and the map's lights of this frame, before any other extension's world pass reads them.
+        worldFrame = On<WorldRender>(
+            [](const WorldRenderArgs&) {
+                scene::fog::WorldFrame();
+                scene::maplight::WorldFrame();
+            },
+            priority::First);
+
         postSettings.Start();
         scene::post::Start(&postSettings.Values());
         postFollow   = On(postSettings.Changed(), [](const auto&) { scene::post::Follow(); });
@@ -123,8 +132,6 @@ class SceneExtension : public Extension
     void OnFrame(void* device) override { scene::Runtime::Get().OnDevice(device); }
     void OnWorldRender(void* device) override
     {
-        scene::fog::WorldFrame();
-        scene::maplight::WorldFrame();
         scene::Runtime::Get().WorldRender(device);
         scene::OcclusionRuntime::Get().WorldRender(device);
         scene::post::WorldRender();

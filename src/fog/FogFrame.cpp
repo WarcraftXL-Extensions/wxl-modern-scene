@@ -15,6 +15,8 @@
 
 #include <wxl/Light.hpp>
 #include <wxl/Log.hpp>
+#include <wxl/game/Gx.hpp>
+#include <wxl/game/GxDevice.hpp>
 #include <wxl/offsets/CGGameUI.hpp>
 #include <wxl/offsets/CWorldScene.hpp>
 #include <wxl/offsets/DayNight.hpp>
@@ -60,6 +62,51 @@ namespace scene::fog
             return std::isfinite(yards) && yards > 0.0f ? yards : 0.0f;
         }
         float BlendOfInterior() { return *reinterpret_cast<const float*>(off::DayNight::g_dnInfo + dn::m_interiorFogBlend); }
+
+        /// Towards the sun: the direct light's direction (DNInfo::m_light0, the way its light goes) reversed; up when it has
+        /// no length.
+        void SunDirection(float (&sun)[3])
+        {
+            const float* d = reinterpret_cast<const float*>(off::DayNight::g_dnInfo + dn::m_light0_m_dir);
+            const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            if (!(len > 1.0e-6f))
+                return;
+            for (int i = 0; i < 3; ++i)
+                sun[i] = -d[i] / len;
+        }
+
+        constexpr unsigned kViewXform = 10; ///< the client's GxXform_View
+
+        /// The world's view as the rows of the client's view matrix (row vectors: view = rel.x r0 + rel.y r1 + rel.z r2) and
+        /// their inverse; false without a device or when the matrix cannot be inverted.
+        bool ViewRows(float (&toView)[3][4], float (&toWorld)[3][4])
+        {
+            const void* engine = wxl::game::gx::RawGraphicsDevice();
+            if (!engine)
+                return false;
+            const float* m = wxl::game::gxdevice::XformTop(engine, kViewXform);
+            const float a[3][3] = {{m[0], m[1], m[2]}, {m[4], m[5], m[6]}, {m[8], m[9], m[10]}};
+            const float det = a[0][0] * (a[1][1] * a[2][2] - a[1][2] * a[2][1]) - a[0][1] * (a[1][0] * a[2][2] - a[1][2] * a[2][0]) +
+                              a[0][2] * (a[1][0] * a[2][1] - a[1][1] * a[2][0]);
+            if (!(std::fabs(det) > 1.0e-6f))
+                return false;
+            const float inv = 1.0f / det;
+            const float b[3][3] = {
+                {(a[1][1] * a[2][2] - a[1][2] * a[2][1]) * inv, (a[0][2] * a[2][1] - a[0][1] * a[2][2]) * inv,
+                 (a[0][1] * a[1][2] - a[0][2] * a[1][1]) * inv},
+                {(a[1][2] * a[2][0] - a[1][0] * a[2][2]) * inv, (a[0][0] * a[2][2] - a[0][2] * a[2][0]) * inv,
+                 (a[0][2] * a[1][0] - a[0][0] * a[1][2]) * inv},
+                {(a[1][0] * a[2][1] - a[1][1] * a[2][0]) * inv, (a[0][1] * a[2][0] - a[0][0] * a[2][1]) * inv,
+                 (a[0][0] * a[1][1] - a[0][1] * a[1][0]) * inv},
+            };
+            for (int r = 0; r < 3; ++r)
+                for (int c = 0; c < 4; ++c)
+                {
+                    toView[r][c] = c < 3 ? a[r][c] : 0.0f;
+                    toWorld[r][c] = c < 3 ? b[r][c] : 0.0f;
+                }
+            return true;
+        }
 
         int32_t MapId() { return *reinterpret_cast<const int32_t*>(off::s_mapId); }
 
@@ -211,8 +258,8 @@ namespace scene::fog
         }
 
         /// The light state at the camera: wxl.light's, else the map's last one held (RetailFogHoldLight); then the fog style at
-        /// the camera applied to its fog columns. False: no retail fog this frame.
-        bool CameraState(WXL_LightState& state, const float (&camera)[3])
+        /// the camera applied to its fog columns; `held` says the state is the one held. False: no light state at the camera.
+        bool CameraState(WXL_LightState& state, const float (&camera)[3], bool& held)
         {
             const wxl::Light* service = g_light.Get();
             const bool answered = service && service->Table()->Current && service->Table()->Current(&state) && state.valid;
@@ -223,6 +270,7 @@ namespace scene::fog
                 Tell(kNoLight, "wxl.light has no state at the camera: no retail fog");
                 return false;
             }
+            held = source == LightHold::Source::Held;
             if (source == LightHold::Source::Held && !g_told[kNoLight])
             {
                 g_told[kNoLight] = true;
@@ -254,12 +302,42 @@ namespace scene::fog
             env.viewColour[0] = sky.r / 255.0f;
             env.viewColour[1] = sky.g / 255.0f;
             env.viewColour[2] = sky.b / 255.0f;
+            SunDirection(env.sunDir);
             return env;
+        }
+
+        /// The record of the light state at the camera into `next`, whether or not the retail fog is the world's: under a
+        /// scripted fog or a liquid the liquids' fog volumes still read it. False: no light state at the camera.
+        bool MakeRecord(WXL_SceneFogState& next, const ViewFogRamp& ramp, WXL_LightState& state, FogResult& fog)
+        {
+            const float* camera = reinterpret_cast<const float*>(off::CWorldScene::s_camPos);
+            const float position[3] = {camera[0], camera[1], camera[2]};
+            bool held = false;
+            if (!CameraState(state, position, held))
+                return false;
+            fog = MakeFog(state, SceneOf(position[2], ramp));
+            if (!fog.finite)
+                return true;
+            next.recordValid = 1;
+            std::memcpy(next.record, fog.record.f, sizeof next.record);
+            next.lightHeld = held ? 1 : 0;
+            const WXL_LightRgb* colours[2] = {&state.ambient, &state.direct};
+            float* out[2] = {next.ambient, next.direct};
+            for (int i = 0; i < 2; ++i)
+            {
+                out[i][0] = colours[i]->r;
+                out[i][1] = colours[i]->g;
+                out[i][2] = colours[i]->b;
+            }
+            return true;
         }
 
         /// The retail fog of this frame into `next`; false (and told) when it is not the world's.
         bool MakeState(WXL_SceneFogState& next, const ViewFogRamp& ramp)
         {
+            WXL_LightState state{};
+            FogResult fog;
+            const bool lit = MakeRecord(next, ramp, state, fog);
             if (!light::RetailServed())
             {
                 Tell(kNotRetail, "the world is not lit by a retail set of the retail tables: the client's fog is the world's");
@@ -272,12 +350,8 @@ namespace scene::fog
                 Tell(reason, why);
                 return false;
             }
-            const float* camera = reinterpret_cast<const float*>(off::CWorldScene::s_camPos);
-            const float position[3] = {camera[0], camera[1], camera[2]};
-            WXL_LightState state{};
-            if (!CameraState(state, position))
+            if (!lit)
                 return false;
-            const FogResult fog = MakeFog(state, SceneOf(position[2], ramp));
             if (!fog.finite)
             {
                 if (!g_told[kNotANumber])
@@ -287,7 +361,7 @@ namespace scene::fog
             }
             uint32_t servedParams = 0;
             light::RetailServed(&servedParams);
-            TellLight(state, fog, servedParams, position[2]);
+            TellLight(state, fog, servedParams, reinterpret_cast<const float*>(off::CWorldScene::s_camPos)[2]);
             next.active = 1;
             next.paramsId = state.paramsId;
             next.opaqueDistance = fog.opaqueDistance;
@@ -331,6 +405,9 @@ namespace scene::fog
         next.frame = g_frames;
         next.farClip = DnFarClip();
         next.viewDistance = view::FarClip();
+        next.viewCut = view::Cut() ? 1 : 0;
+        next.clientFarClip = view::ClientFarClip();
+        next.viewValid = ViewRows(next.toView, next.toWorld) ? 1 : 0;
         const ViewFogRamp ramp = ViewFogOf(next.viewDistance, g_applied.RetailViewFog, g_applied.RetailViewFogStart);
         next.viewFogStart = ramp.start;
         next.viewFogEnd = ramp.end;

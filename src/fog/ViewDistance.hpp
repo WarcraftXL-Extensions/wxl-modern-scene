@@ -24,4 +24,11 @@ namespace scene::fog::view
 
     /// The far clip in use now (World::s_farClip), in yards; 0 when it holds nothing sensible.
     float FarClip();
+
+    /// Whether Update brought the far clip under the client's own this frame (RetailViewDistance on a retail map).
+    bool Cut();
+
+    /// The client's own far clip (its farclip variable, as the map's load or the variable last set it), in yards; 0 before
+    /// the first frame.
+    float ClientFarClip();
 }
