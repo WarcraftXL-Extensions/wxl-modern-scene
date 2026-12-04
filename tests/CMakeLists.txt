@@ -8,6 +8,12 @@ wxl_add_unit_test(wxl-modern-scene-lifecycle-test SOURCES LifecycleTest.cpp LINK
 wxl_add_unit_test(wxl-modern-scene-occlusion-test SOURCES OcclusionTest.cpp LINK wxl-modern-scene-core)
 wxl_add_unit_test(wxl-modern-scene-verify-test SOURCES VerifyTest.cpp LINK wxl-modern-scene-core)
 
+# The scene depth helper of the SDK (wxl/d3d9/SceneDepth.hpp, WorldDepth.hpp): the depth's sampler, what is given back
+# and the client's cached sampler states marked, when the depth can be read, and the world's depth range, on a recording
+# stand-in for the device and a made-up wxl.scene table (no device, no client).
+wxl_add_unit_test(wxl-modern-scene-scene-depth-test SOURCES SceneDepthTest.cpp LINK wxl-modern-scene-core)
+target_compile_definitions(wxl-modern-scene-scene-depth-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+
 # The programs are the ones the DLL embeds, compiled at run time: a compile that fails fails the test (skipped, code 77,
 # without d3dcompiler_47.dll), and this checks their version tokens.
 wxl_add_unit_test(wxl-modern-scene-programs-test SOURCES ProgramsTest.cpp LINK wxl-modern-scene-gpu)
