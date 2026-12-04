@@ -4,11 +4,13 @@ project(wxl-modern-scene LANGUAGES CXX)
 
 find_package(WarcraftXL 1.2 CONFIG REQUIRED)
 
-# The depth maths, the life of the targets and the occlusion from an earlier frame's depth: no client, no device. The
-# DLL and the tests link them.
+# The depth maths, the life of the targets, the horizon budget, when the occluders' depth is taken and the occlusion from an
+# earlier frame's depth: no client, no device. The DLL and the tests link them.
 add_library(wxl-modern-scene-core STATIC
     src/scene/Depth.cpp
     src/scene/Targets.cpp
+    src/scene/Horizon.cpp
+    src/occlusion/Capture.cpp
     src/occlusion/Occlusion.cpp
     src/occlusion/Verify.cpp)
 target_include_directories(wxl-modern-scene-core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")

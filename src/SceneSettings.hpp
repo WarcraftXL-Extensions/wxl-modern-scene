@@ -27,9 +27,10 @@ struct WXL_SETTINGS("Scene") SceneSettings
     /// cannot be multisampled, so this is undefined: some drivers write the depth correctly, others may draw
     /// garbage or fail. Off: the scene is unavailable while gxMultisample is above 1.
     WXL_SETTING() bool TryMultisampled = false;
-    /// Offer the occlusion (wxl.scene.occlusion): the depth of the occluders a consumer drew, taken in blocks of 8 pixels
-    /// and read back without waiting for the GPU, moved into the camera of the frames that follow, to tell which boxes
-    /// are surely hidden. Off: every box is answered "may be seen" and nothing is drawn or copied for it.
+    /// Offer the occlusion (wxl.scene.occlusion): the depth of the terrain and the map objects, taken by the scene itself at
+    /// the end of the client's map object groups pass while an extension tests boxes, in blocks of 8 pixels and read back
+    /// without waiting for the GPU, moved into the camera of the frames that follow, to tell which boxes are surely hidden.
+    /// Off: every box is answered "may be seen" and nothing is drawn or copied for it.
     WXL_SETTING() bool Occlusion = true;
     /// Boxes called hidden that are checked each frame by an occlusion query against the depth of that very frame, read
     /// back frames later: a box found seen is counted as a miss and handed back to its consumer. 0: no check.

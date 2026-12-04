@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // wxl-modern-scene: the world's depth and view-space normals, readable as textures every frame, for every extension.
-// Entry point: settings, the compile of the programs before the device exists, the render events, the client's release
-// of its device resources, the wxl.scene service, the light feed, the fog state, the map lights.
+// Entry point: settings, the compile of the programs before the device exists, the render events, the end of the client's
+// map object groups pass (where the occluders' depth is taken), the client's release of its device resources, the wxl.scene
+// service, the light feed, the fog state, the map lights.
 
 #include "FogSettings.settings.hpp"
 #include "LightSettings.settings.hpp"
@@ -19,11 +20,13 @@
 #include <wxl/CoreServices.hpp>
 #include <wxl/Intercept.hpp>
 #include <wxl/offsets/CGxDeviceD3d.hpp>
+#include <wxl/offsets/CWorldScene.hpp>
 #include <wxl/wxl.hpp>
 
 using namespace wxl;
 
 namespace dev = wxl::offsets::CGxDeviceD3d;
+namespace worldscene = wxl::offsets::CWorldScene;
 
 class SceneExtension : public Extension
 {
@@ -35,6 +38,7 @@ class SceneExtension : public Extension
     scene::maplight::Hooks     mapLightHooks;
     Interception               releasing;
     Interception               released;
+    Interception               mapObjectsDrawn;
 
     void OnStart() override
     {
@@ -59,6 +63,13 @@ class SceneExtension : public Extension
         if (!releasing || !released)
             Log::Warn("CGxDeviceD3d::IReleaseD3dResources could not be intercepted: the scene is released at the "
                       "client's Reset only (OnDeviceLost)");
+
+        // The depth holds the terrain and the map objects, and nothing else, when the client's map object groups pass
+        // returns: the occlusion takes its snapshot there (while a consumer tests boxes), once a frame.
+        mapObjectsDrawn = Intercept<worldscene::RenderMapObjDefGroupsFn, worldscene::RenderMapObjDefGroups>().After(
+            [](auto&) { scene::OcclusionRuntime::Get().MapObjectsDrawn(); });
+        if (!mapObjectsDrawn)
+            Log::Warn("CWorldScene::RenderMapObjDefGroups could not be intercepted: no occlusion snapshot is taken");
 
         // The light feed follows three client functions of the day and night code; the retail rows it reads are joined to
         // the client's tables by wxl-db2.

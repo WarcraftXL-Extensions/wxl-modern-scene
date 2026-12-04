@@ -163,8 +163,10 @@ namespace
         return 0;
     }
 
+    // The depth helper reads none of the horizon budget's members.
     const WXL_SceneApi g_table = {sizeof(WXL_SceneApi), WXL_SCENE_API_VERSION, &GetFrame,       &GetDepthTexture,
-                                  &GetNormalTexture,    &CaptureNormals,       &LinearizeDepth, &ViewPosition};
+                                  &GetNormalTexture,    &CaptureNormals,       &LinearizeDepth, &ViewPosition,
+                                  nullptr,              nullptr};
 
     void MakeFrame(uint32_t valid, uint32_t stage)
     {

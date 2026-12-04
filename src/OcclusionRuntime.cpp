@@ -5,12 +5,17 @@
 #include "Runtime.hpp"
 
 #include <wxl/Log.hpp>
+#include <wxl/game/Gx.hpp>
+#include <wxl/game/GxDevice.hpp>
+#include <wxl/offsets/CWorldScene.hpp>
 
 #include <windows.h>
 #include <d3d9.h>
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 namespace scene
 {
@@ -30,7 +35,8 @@ namespace scene
             return f.QuadPart ? static_cast<float>(static_cast<double>(ticks) * 1e6 / static_cast<double>(f.QuadPart)) : 0.0f;
         }
 
-        constexpr uint32_t kTooOld = 1000; ///< frames subtracted from a snapshot that must not be used any more
+        constexpr uint32_t kTooOld = 1000;    ///< frames subtracted from a snapshot that must not be used any more
+        constexpr uint32_t kViewXform = 10;   ///< the client's GxXform_View
     }
 
     OcclusionRuntime& OcclusionRuntime::Get()
@@ -67,7 +73,7 @@ namespace scene
     void OcclusionRuntime::WorldRender(void* device)
     {
         m_frame = Runtime::Get().FrameNumber();
-        m_capturedThisFrame = false;
+        m_plan.NewFrame(m_frame);
         m_verifier.NewFrame();
         auto* d3d = static_cast<IDirect3DDevice9*>(device);
         if (d3d && (!m_supportedKnown || m_gpu.Device() != d3d))
@@ -154,6 +160,7 @@ namespace scene
         if (channel >= WXL_OCCLUSION_CHANNELS || !boxMin || !boxMax) return 0;
         WXL_OcclusionChannelStats& stats = m_verifier.Channel(channel);
         ++stats.tested;
+        m_plan.NoteTest();
         if (m_builtFrame != m_frame || !m_buffer.Valid() || !Enabled()) return 0;
         if (m_buffer.TestBox(boxMin, boxMax) != occlusion::Buffer::Result::Hidden) return 0;
         ++stats.hidden;
@@ -161,18 +168,43 @@ namespace scene
         return 1;
     }
 
-    uint32_t OcclusionRuntime::Capture(const float view[16], const float projection[16], const float* exclude, uint32_t count)
+    void OcclusionRuntime::Exclude(const float* boxes, uint32_t count)
     {
-        if (!Usable() || m_capturedThisFrame || !view || !projection) return 0;
-        m_capturedThisFrame = true;
+        if (!Enabled() || !Runtime::Get().DepthBound()) return;
+        m_plan.Exclude(boxes, count);
+    }
+
+    void OcclusionRuntime::MapObjectsDrawn()
+    {
+        if (!m_plan.Due() || !Usable()) return;
+        // The camera the client drew this pass with: the top of its view transform and its camera position, and the
+        // projection it hands to Direct3D.
+        const void* engine = wxl::game::gx::RawGraphicsDevice();
+        if (!engine) return;
+        float view[16], projection[16];
+        occlusion::WorldToView(wxl::game::gxdevice::XformTop(engine, kViewXform),
+                               reinterpret_cast<const float*>(wxl::offsets::CWorldScene::s_camPos), view);
+        const float* api = wxl::game::gxdevice::ApiProjection(engine);
+        std::copy(api, api + 16, projection);
+        std::vector<float> exclude;
+        if (!m_plan.Take(exclude))
+        {
+            ++m_snapshotsDropped; // too many boxes named: one that is not named would occlude
+            return;
+        }
+        TakeSnapshot(view, projection, exclude);
+    }
+
+    bool OcclusionRuntime::TakeSnapshot(const float view[16], const float projection[16], std::vector<float>& exclude)
+    {
         const uint64_t t0 = Ticks();
         occlusion::Camera camera;
-        if (!occlusion::MakeCamera(view, projection, camera)) return 0;
+        if (!occlusion::MakeCamera(view, projection, camera)) return false;
         auto* device = m_gpu.Device();
         D3DVIEWPORT9 viewport{};
-        if (!device || FAILED(device->GetViewport(&viewport)) || !viewport.Width || !viewport.Height) return 0;
+        if (!device || FAILED(device->GetViewport(&viewport)) || !viewport.Width || !viewport.Height) return false;
         Projection p;
-        if (!ProjectionFromMatrix(projection, viewport.MinZ, viewport.MaxZ, p)) return 0;
+        if (!ProjectionFromMatrix(projection, viewport.MinZ, viewport.MaxZ, p)) return false;
 
         // This frame's hidden boxes, against the depth that now holds this frame's occluders.
         const uint32_t budget = static_cast<uint32_t>(std::max(0, m_settings->OcclusionVerify));
@@ -189,7 +221,7 @@ namespace scene
         {
             ++m_snapshotsDropped;
             m_captureMicroseconds = Microseconds(Ticks() - t0);
-            return 0;
+            return false;
         }
         Pending pending;
         pending.slot    = slot;
@@ -199,11 +231,11 @@ namespace scene
         pending.pixelsY = viewport.Height;
         pending.width   = width;
         pending.height  = height;
-        if (exclude && count) pending.exclude.assign(exclude, exclude + static_cast<size_t>(count) * 6);
+        pending.exclude = std::move(exclude);
         m_pending.push_back(std::move(pending));
         ++m_snapshotsTaken;
         m_captureMicroseconds = Microseconds(Ticks() - t0);
-        return 1;
+        return true;
     }
 
     uint32_t OcclusionRuntime::TakeMissed(uint32_t channel, uint32_t* keys, uint32_t capacity)
@@ -287,6 +319,7 @@ namespace scene
         m_buffer.Clear();
         m_verifier.Lost();
         m_debug.clear();
+        m_plan.Reset();
     }
 
     void OcclusionRuntime::WorldChanged()

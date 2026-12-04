@@ -7,6 +7,12 @@ wxl_add_unit_test(wxl-modern-scene-lifecycle-test SOURCES LifecycleTest.cpp LINK
 # The occlusion: made-up worlds ray cast at full resolution, cameras that move, turn, jump and age; the verifier.
 wxl_add_unit_test(wxl-modern-scene-occlusion-test SOURCES OcclusionTest.cpp LINK wxl-modern-scene-core)
 wxl_add_unit_test(wxl-modern-scene-verify-test SOURCES VerifyTest.cpp LINK wxl-modern-scene-core)
+# The scene takes the occluders' depth itself: the camera made from the client's view, the plan of a frame's snapshot (demand,
+# once a frame, the boxes named through Exclude), the Exclude member's slot and wrapper, and the horizon budget members of
+# wxl.scene (table, wrapper, a table older than they are). The wrappers include the SDK's service header, which includes
+# windows.h.
+wxl_add_unit_test(wxl-modern-scene-capture-test SOURCES CaptureTest.cpp LINK wxl-modern-scene-core)
+target_compile_definitions(wxl-modern-scene-capture-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 # The scene depth helper of the SDK (wxl/d3d9/SceneDepth.hpp, WorldDepth.hpp): the depth's sampler, what is given back
 # and the client's cached sampler states marked, when the depth can be read, and the world's depth range, on a recording

@@ -6,6 +6,7 @@
 #include "Runtime.hpp"
 #include "fog/FogFrame.hpp"
 #include "maplight/Table.hpp"
+#include "scene/Horizon.hpp"
 
 #include <wxl/MapLight.hpp>
 #include <wxl/Scene.hpp>
@@ -28,7 +29,8 @@ namespace scene::service
         }
 
         const WXL_SceneApi g_table = { sizeof(WXL_SceneApi), WXL_SCENE_API_VERSION, &GetFrame,       &GetDepthTexture,
-                                       &GetNormalTexture,    &CaptureNormals,       &LinearizeDepth, &ViewPosition };
+                                       &GetNormalTexture,    &CaptureNormals,       &LinearizeDepth, &ViewPosition,
+                                       &horizon::SetBudget,  &horizon::Budget };
     }
 
     namespace
@@ -36,10 +38,7 @@ namespace scene::service
         OcclusionRuntime& Occ() { return OcclusionRuntime::Get(); }
         uint32_t __cdecl BeginFrame(const float view[16], const float projection[16]) { return Occ().BeginFrame(view, projection); }
         uint32_t __cdecl TestBox(const float mn[3], const float mx[3], uint32_t channel, uint32_t key) { return Occ().TestBox(mn, mx, channel, key); }
-        uint32_t __cdecl Capture(const float view[16], const float projection[16], const float* exclude, uint32_t count)
-        {
-            return Occ().Capture(view, projection, exclude, count);
-        }
+        void     __cdecl Exclude(const float* boxes, uint32_t count) { Occ().Exclude(boxes, count); }
         uint32_t __cdecl TakeMissed(uint32_t channel, uint32_t* keys, uint32_t capacity) { return Occ().TakeMissed(channel, keys, capacity); }
         uint32_t __cdecl GetStats(WXL_OcclusionStats* out, uint32_t reserved) { return Occ().Stats(out, reserved); }
         void     __cdecl DebugBox(const float mn[3], const float mx[3], uint32_t argb) { Occ().DebugBox(mn, mx, argb); }
@@ -47,7 +46,7 @@ namespace scene::service
         void     __cdecl GpuTimerEnd(uint32_t slot) { Occ().GpuTimerEnd(slot); }
 
         const WXL_SceneOcclusionApi g_occlusion = { sizeof(WXL_SceneOcclusionApi), WXL_SCENE_OCCLUSION_API_VERSION, &BeginFrame, &TestBox,
-                                                    &Capture, &TakeMissed, &GetStats, &DebugBox, &GpuTimerBegin, &GpuTimerEnd };
+                                                    &Exclude, &TakeMissed, &GetStats, &DebugBox, &GpuTimerBegin, &GpuTimerEnd };
     }
 
     namespace
