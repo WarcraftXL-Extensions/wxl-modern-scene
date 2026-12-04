@@ -17,6 +17,20 @@ set_target_properties(wxl-modern-scene-core PROPERTIES
     CXX_STANDARD_REQUIRED ON
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# The light feed's maths and bookkeeping: the retail lighting state as the client's CurrentLight, the fog in the client's
+# terms, the zone light blends, where a light record comes from. No client code. The DLL and the tests link it.
+add_library(wxl-modern-scene-light STATIC
+    src/light/FogModel.cpp
+    src/light/LightBands.cpp
+    src/light/LightOrigin.cpp
+    src/light/ZoneLights.cpp)
+set_target_properties(wxl-modern-scene-light PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_include_directories(wxl-modern-scene-light PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(wxl-modern-scene-light PUBLIC WarcraftXL::sdk)
+
 # The Direct3D 9 side: the passes of the scene and of the occlusion, and the programs. programs/*.hlsl are embedded as
 # text (wxl_embed_text) and compiled at run time by wxl/d3d9/Programs.hpp; no shader compiler is needed to build. The DLL
 # and the GPU tests link it.
@@ -44,9 +58,10 @@ wxl_add_extension(wxl-modern-scene
         src/ClientStack.cpp
         src/OcclusionRuntime.cpp
         src/api/Service.cpp
+        src/light/LightFeed.cpp
     MANIFEST wxl.json
-    SETTINGS src/SceneSettings.hpp
-    LINK WarcraftXL::game wxl-modern-scene-gpu)
+    SETTINGS src/SceneSettings.hpp src/LightSettings.hpp
+    LINK WarcraftXL::game wxl-modern-scene-gpu wxl-modern-scene-light)
 target_include_directories(wxl-modern-scene PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 enable_testing()

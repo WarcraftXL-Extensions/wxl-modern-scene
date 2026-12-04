@@ -22,3 +22,45 @@ set_tests_properties(wxl-modern-scene-gpu-test PROPERTIES SKIP_RETURN_CODE 77)
 # BlockOf, the copy ordered without waiting, the verification queries, the timestamps, a Reset.
 wxl_add_unit_test(wxl-modern-scene-occlusion-gpu-test SOURCES OcclusionGpuTest.cpp LINK wxl-modern-scene-gpu d3d9 user32)
 set_tests_properties(wxl-modern-scene-occlusion-gpu-test PROPERTIES SKIP_RETURN_CODE 77)
+
+# The light feed (src/light): the retail lighting state written as the client's CurrentLight, the fog in the client's
+# terms, the zone light blends and where a light record comes from, on made-up states and tables (no client, no data).
+wxl_add_unit_test(wxl-modern-scene-light-bands-test SOURCES LightBandsTest.cpp LINK wxl-modern-scene-light)
+wxl_add_unit_test(wxl-modern-scene-light-fog-test SOURCES LightFogTest.cpp LINK wxl-modern-scene-light)
+wxl_add_unit_test(wxl-modern-scene-light-zones-test SOURCES LightZonesTest.cpp LINK wxl-modern-scene-light)
+wxl_add_unit_test(wxl-modern-scene-light-origin-test SOURCES LightOriginTest.cpp LINK wxl-modern-scene-light)
+
+# The client's functions the feed follows, beside the client image itself: addresses, stack arguments, the caller's cleanup
+# and every offset of CurrentLight, LightRec and LightParamsRec it writes or reads. Skipped (code 77) without the image,
+# whose path is $WXL_WOW_EXE (no default) or the test's first argument.
+wxl_add_stock_test(wxl-modern-scene-light-stock-test SOURCES LightStockTest.cpp LINK wxl-modern-scene-light)
+set_tests_properties(wxl-modern-scene-light-stock-test PROPERTIES SKIP_RETURN_CODE 77)
+
+# The bands and zone lights against the retail tables themselves. Built with the wxl-db2 sources (WXL_DB2_SOURCE) and run
+# with a folder holding DBFilesClient\ of the retail light tables (WXL_DB2_LIGHT_ROOT); neither has a default, and without
+# either the test is skipped (code 77).
+set(WXL_DB2_SOURCE "$ENV{WXL_DB2_SOURCE}" CACHE PATH "The wxl-db2 source folder, for the lighting test against the retail tables")
+set(WXL_DB2_LIGHT_ROOT "$ENV{WXL_DB2_LIGHT_ROOT}" CACHE PATH "A folder holding DBFilesClient\\ of the retail light tables")
+set(_light_retail_sources LightRetailTest.cpp)
+set(_light_retail_include "")
+set(_light_retail_db2 FALSE)
+if(WXL_DB2_SOURCE AND EXISTS "${WXL_DB2_SOURCE}/src/schemas/light/LightStore.cpp")
+    set(_light_retail_db2 TRUE)
+    file(GLOB _light_retail_decode CONFIGURE_DEPENDS "${WXL_DB2_SOURCE}/src/decode/*.cpp")
+    list(APPEND _light_retail_sources
+         ${WXL_DB2_SOURCE}/src/schemas/light/LightTables.cpp ${WXL_DB2_SOURCE}/src/schemas/light/LightBlend.cpp
+         ${WXL_DB2_SOURCE}/src/schemas/light/LightStore.cpp ${_light_retail_decode}
+         ${WXL_DB2_SOURCE}/src/table/Db2Table.cpp ${WXL_DB2_SOURCE}/src/table/Db2TableFile.cpp
+         ${WXL_DB2_SOURCE}/src/table/TableLocale.cpp ${WXL_DB2_SOURCE}/src/catalog/Catalog.cpp
+         ${WXL_DB2_SOURCE}/src/catalog/Prefetched.cpp
+         ${WXL_DB2_SOURCE}/src/io/ClientFile.cpp)
+    set(_light_retail_include "${WXL_DB2_SOURCE}/src")
+endif()
+wxl_add_unit_test(wxl-modern-scene-light-retail-test SOURCES ${_light_retail_sources}
+                  INCLUDE ${_light_retail_include} LINK wxl-modern-scene-light)
+if(_light_retail_db2)
+    target_compile_definitions(wxl-modern-scene-light-retail-test PRIVATE WXL_LIGHT_DB2)
+    target_link_libraries(wxl-modern-scene-light-retail-test PRIVATE WarcraftXL::game)
+endif()
+set_tests_properties(wxl-modern-scene-light-retail-test PROPERTIES SKIP_RETURN_CODE 77
+                     ENVIRONMENT "WXL_DB2_LIGHT_ROOT=${WXL_DB2_LIGHT_ROOT}")

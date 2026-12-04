@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // wxl-modern-scene: the world's depth and view-space normals, readable as textures every frame, for every extension.
 // Entry point: settings, the compile of the programs before the device exists, the render events, the client's release
-// of its device resources, the wxl.scene service.
+// of its device resources, the wxl.scene service, the light feed.
 
+#include "LightSettings.settings.hpp"
 #include "OcclusionRuntime.hpp"
 #include "Runtime.hpp"
 #include "SceneSettings.settings.hpp"
 #include "api/Service.hpp"
 #include "gpu/Programs.hpp"
+#include "light/LightFeed.hpp"
 
 #include <wxl/CoreServices.hpp>
 #include <wxl/Intercept.hpp>
@@ -21,6 +23,8 @@ namespace dev = wxl::offsets::CGxDeviceD3d;
 class SceneExtension : public Extension
 {
     Settings<SceneSettings> settings;
+    Settings<LightSettings> lightSettings;
+    scene::light::Feed      lightFeed;
     Interception            releasing;
     Interception            released;
 
@@ -30,6 +34,7 @@ class SceneExtension : public Extension
         scene::Runtime& runtime = scene::Runtime::Get();
         runtime.SetSettings(&settings.Values());
         scene::OcclusionRuntime::Get().SetSettings(&settings.Values());
+        lightSettings.Start();
 
         // The engine stage loads before the client makes its device: the programs are compiled to bytecode here. A
         // failed compile is logged and puts the scene in its FAILED status; the game goes on.
@@ -46,6 +51,10 @@ class SceneExtension : public Extension
         if (!releasing || !released)
             Log::Warn("CGxDeviceD3d::IReleaseD3dResources could not be intercepted: the scene is released at the "
                       "client's Reset only (OnDeviceLost)");
+
+        // The light feed follows three client functions of the day and night code; the retail rows it reads are joined to
+        // the client's tables by wxl-db2.
+        lightFeed.Start(&lightSettings.Values());
 
         if (!scene::service::Publish()) Log::Warn("the wxl.scene service could not be published");
         if (!scene::service::PublishOcclusion()) Log::Warn("the wxl.scene.occlusion service could not be published");
