@@ -56,6 +56,12 @@ namespace scene
         Runtime() : m_targets(m_gpu) {}
 
         bool Active() const;
+        /// A program did not compile: the scene stays FAILED.
+        bool ProgramsFailed() const;
+        /// Every program is compiled.
+        bool ProgramsReady();
+        /// The status the service reports: the targets', or FAILED when the programs did not compile.
+        Status CurrentStatus() const;
         bool CaptureProjection();
         bool MakeNormals();
         void Configure();

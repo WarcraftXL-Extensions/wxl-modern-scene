@@ -2,7 +2,9 @@
 
 #include "Runtime.hpp"
 
+#include "ClientStack.hpp"
 #include "OcclusionRuntime.hpp"
+#include "gpu/Programs.hpp"
 
 #include <wxl/Log.hpp>
 #include <wxl/game/Gx.hpp>
@@ -48,47 +50,6 @@ namespace scene
             return count <= 8 || (count & (count - 1)) == 0;
         }
 
-        // CGxDeviceD3d::ISceneBegin, which tests the device and resets it at the start of a frame after a lost one.
-        constexpr uintptr_t kSceneBegin = 0x006A3350, kSceneBeginEnd = 0x006A3417;
-
-        /// The client's return addresses on this thread's stack, innermost first: the values on the stack that point
-        /// into Wow.exe's code just past a call instruction. A heuristic (a stale value can pass), for the log only.
-        /// `sceneBegins` counts those inside ISceneBegin: more than one means it was entered again from below itself.
-        std::string ClientCallers(uint32_t& sceneBegins)
-        {
-            sceneBegins = 0;
-            const auto  base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-            const auto* dos  = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-            const auto* nt   = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
-            const uintptr_t codeBegin = base + nt->OptionalHeader.BaseOfCode;
-            const uintptr_t codeEnd   = codeBegin + nt->OptionalHeader.SizeOfCode;
-            const auto*     tib       = reinterpret_cast<const NT_TIB*>(NtCurrentTeb());
-            const uintptr_t here      = reinterpret_cast<uintptr_t>(&tib) & ~static_cast<uintptr_t>(3);
-            const uintptr_t top       = std::min<uintptr_t>(reinterpret_cast<uintptr_t>(tib->StackBase), here + 512 * 1024);
-
-            std::string out;
-            int         listed = 0;
-            for (uintptr_t at = here; at + sizeof(uintptr_t) <= top; at += sizeof(uintptr_t))
-            {
-                const uintptr_t value = *reinterpret_cast<const uintptr_t*>(at);
-                if (value < codeBegin + 6 || value >= codeEnd) continue;
-                const auto* code = reinterpret_cast<const uint8_t*>(value);
-                const auto  indirect = [](uint8_t op, uint8_t modrm) { return op == 0xFF && ((modrm >> 3) & 7) == 2; };
-                const bool  call = code[-5] == 0xE8 || indirect(code[-6], code[-5]) || indirect(code[-3], code[-2]) ||
-                                  indirect(code[-2], code[-1]);
-                if (!call) continue;
-                if (value > kSceneBegin && value <= kSceneBeginEnd) ++sceneBegins;
-                if (listed < 32)
-                {
-                    char text[12];
-                    std::snprintf(text, sizeof text, "%s%08X", listed ? " " : "", static_cast<unsigned>(value));
-                    out += text;
-                    ++listed;
-                }
-            }
-            return out.empty() ? std::string("none found") : out;
-        }
-
         std::string Hex(uint32_t value)
         {
             char text[12];
@@ -106,6 +67,21 @@ namespace scene
     bool Runtime::Active() const
     {
         return m_settings && m_settings->Enabled;
+    }
+
+    bool Runtime::ProgramsFailed() const
+    {
+        return Programs::Get().GetState() == Programs::State::Failed;
+    }
+
+    bool Runtime::ProgramsReady()
+    {
+        return Programs::Get().GetState() == Programs::State::Ready;
+    }
+
+    Status Runtime::CurrentStatus() const
+    {
+        return Active() && ProgramsFailed() ? Status::Failed : m_targets.GetStatus();
     }
 
     void Runtime::Configure()
@@ -139,7 +115,8 @@ namespace scene
                 wxl::Log::Warn("scene: unavailable, the device has no INTZ depth texture ({})", m_caps.detail);
                 break;
             case Status::Failed:
-                wxl::Log::Warn("scene: unavailable, the depth target could not be created");
+                if (ProgramsFailed()) wxl::Log::Warn("scene: unavailable, its programs did not compile ({})", Programs::Get().Error());
+                else wxl::Log::Warn("scene: unavailable, the depth target could not be created");
                 break;
             default:
                 break;
@@ -186,6 +163,15 @@ namespace scene
         {
             m_gpu.UnbindDepth();
             m_hasContent = false;
+            return;
+        }
+
+        if (!ProgramsReady())
+        {
+            // The scene is FAILED for good: the client draws with its own depth buffer.
+            m_gpu.UnbindDepth();
+            m_hasContent = false;
+            NoteStatus(Status::Failed);
             return;
         }
 
@@ -427,7 +413,7 @@ namespace scene
         WXL_SceneFrame frame;
         std::memset(&frame, 0, sizeof frame);
         frame.structSize   = sizeof frame;
-        frame.status       = static_cast<uint32_t>(m_targets.GetStatus());
+        frame.status       = static_cast<uint32_t>(CurrentStatus());
         frame.valid        = Valid() ? 1u : 0u;
         frame.stage        = m_stage;
         frame.frame        = m_frame;

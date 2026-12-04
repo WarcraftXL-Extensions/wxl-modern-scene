@@ -27,7 +27,7 @@ namespace scene
         Lost,         ///< the device is lost: nothing exists until it is reset
         NoIntz,       ///< the device cannot make a readable depth surface
         Multisampled, ///< the colour target is multisampled (and the opt-in is off); a readable depth cannot match it
-        Failed,       ///< creating the targets failed for this size
+        Failed,       ///< creating the targets failed for this size, or the programs did not compile
     };
 
     const char* StatusName(Status status);

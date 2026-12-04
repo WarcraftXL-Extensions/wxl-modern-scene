@@ -3,13 +3,16 @@
 // INTZ depth match BlockOf on the same depths, the copy to the CPU is ordered without waiting and read once its event
 // is done, the occlusion queries of the verifier count the pixels of a box behind a wall and of one in front, the
 // timestamps read back, the device's targets are left as found, and a Reset succeeds once everything is released.
-// Skipped (77) without a hardware device or INTZ.
+// Skipped (77) without a hardware device, INTZ or d3dcompiler_47.dll.
 
 #include "gpu/OcclusionGpu.hpp"
+#include "gpu/Programs.hpp"
 #include "gpu/SceneGpu.hpp"
 #include "occlusion/Occlusion.hpp"
 #include "occlusion/Verify.hpp"
 #include "scene/Depth.hpp"
+
+#include <wxl/d3d9/Programs.hpp>
 
 #include <windows.h>
 #include <d3d9.h>
@@ -97,6 +100,16 @@ namespace
 
 int main()
 {
+    if (!wxl::d3d9::CompilerAvailable())
+    {
+        std::printf("skip: d3dcompiler_47.dll is not available\n");
+        return 77;
+    }
+    if (!scene::Programs::Get().Compile())
+    {
+        std::printf("FAIL the programs compile: %s\n", scene::Programs::Get().Error().c_str());
+        return 1;
+    }
     IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
     if (!d3d)
     {

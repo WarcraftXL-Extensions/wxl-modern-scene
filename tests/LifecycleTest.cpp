@@ -131,7 +131,7 @@ namespace
         Check(targets.BeginFrame(1280, 720, 1) && gpu.depthW == 1280 && gpu.normalH == 720, "the next world pass makes them for the new size");
         Check(targets.Generation() == 2 && gpu.leaks == 0, "they are a new generation, with nothing leaked");
 
-        // A reset that brings the same size still makes them again: the old ones were released with the loss.
+        // A reset that brings the same size still makes them again: the old ones are released with the loss.
         targets.DeviceLost();
         targets.DeviceReset();
         Check(targets.BeginFrame(1280, 720, 1) && gpu.Live() == 2 && targets.Generation() == 3, "the same size after a reset is made again");

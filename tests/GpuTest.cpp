@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // On a real Direct3D 9 device (hardware, pure, like the client's): INTZ is offered, the world's depth can be drawn into it
 // and read back by the normal pass, the pass leaves the device's targets as it found them, and the targets survive a Reset
-// (which D3D9 refuses while a default-pool resource lives). Skipped (77) without a hardware device.
+// (which D3D9 refuses while a default-pool resource lives). Skipped (77) without a hardware device or d3dcompiler_47.dll.
 
+#include "gpu/Programs.hpp"
 #include "gpu/SceneGpu.hpp"
 #include "scene/Depth.hpp"
 #include "scene/Targets.hpp"
+
+#include <wxl/d3d9/Programs.hpp>
 
 #include <windows.h>
 #include <d3d9.h>
@@ -229,6 +232,16 @@ namespace
 
 int main()
 {
+    if (!wxl::d3d9::CompilerAvailable())
+    {
+        std::printf("skip: d3dcompiler_47.dll is not available\n");
+        return 77;
+    }
+    if (!scene::Programs::Get().Compile())
+    {
+        std::printf("FAIL the programs compile: %s\n", scene::Programs::Get().Error().c_str());
+        return 1;
+    }
     IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
     if (!d3d)
     {

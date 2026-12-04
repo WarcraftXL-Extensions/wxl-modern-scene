@@ -24,7 +24,7 @@ struct WXL_SETTINGS("Scene") SceneSettings
     /// scene is unavailable. Off: the player's choice stays, and the scene waits for gxMultisample 1.
     WXL_SETTING() bool DropMultisampling = false;
     /// Bind the readable depth next to a multisampled back buffer anyway. Direct3D 9 requires them to match and INTZ
-    /// cannot be multisampled, so this is undefined: some drivers (AMD, tried) write the depth correctly, others may draw
+    /// cannot be multisampled, so this is undefined: some drivers write the depth correctly, others may draw
     /// garbage or fail. Off: the scene is unavailable while gxMultisample is above 1.
     WXL_SETTING() bool TryMultisampled = false;
     /// Offer the occlusion (wxl.scene.occlusion): the depth of the occluders a consumer drew, taken in blocks of 8 pixels

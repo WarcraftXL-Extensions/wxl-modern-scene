@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // wxl-modern-scene: the world's depth and view-space normals, readable as textures every frame, for every extension.
-// Entry point: settings, the render events, the client's release of its device resources, the wxl.scene service.
+// Entry point: settings, the compile of the programs before the device exists, the render events, the client's release
+// of its device resources, the wxl.scene service.
 
 #include "OcclusionRuntime.hpp"
 #include "Runtime.hpp"
 #include "SceneSettings.settings.hpp"
 #include "api/Service.hpp"
+#include "gpu/Programs.hpp"
 
 #include <wxl/CoreServices.hpp>
 #include <wxl/Intercept.hpp>
@@ -28,6 +30,10 @@ class SceneExtension : public Extension
         scene::Runtime& runtime = scene::Runtime::Get();
         runtime.SetSettings(&settings.Values());
         scene::OcclusionRuntime::Get().SetSettings(&settings.Values());
+
+        // The engine stage loads before the client makes its device: the programs are compiled to bytecode here. A
+        // failed compile is logged and puts the scene in its FAILED status; the game goes on.
+        scene::Programs::Get().Compile();
 
         // The client releases its device resources itself before it resets the device (ISceneBegin after a lost
         // device, DeviceWM on a resize) or destroys it, and OnDeviceLost only comes later, from the Reset: the

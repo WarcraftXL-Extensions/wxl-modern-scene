@@ -28,7 +28,7 @@ extern "C" {
 #define WXL_SCENE_STATUS_LOST         3u /* the device is lost */
 #define WXL_SCENE_STATUS_NO_INTZ      4u /* the device cannot make a readable depth surface (INTZ) */
 #define WXL_SCENE_STATUS_MULTISAMPLED 5u /* the client draws with multisampling (gxMultisample > 1): a readable depth cannot match */
-#define WXL_SCENE_STATUS_FAILED       6u /* creating the targets failed for this size */
+#define WXL_SCENE_STATUS_FAILED       6u /* creating the targets failed for this size, or the extension's programs did not compile */
 
 /* What is known about the current frame. The first member is the size of the structure the caller allocated. */
 typedef struct WXL_SceneFrame

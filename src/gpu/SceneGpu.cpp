@@ -2,6 +2,9 @@
 
 #include "gpu/SceneGpu.hpp"
 
+#include "gpu/Com.hpp"
+#include "gpu/Programs.hpp"
+
 #include <wxl/Log.hpp>
 
 #include <windows.h>
@@ -10,27 +13,11 @@
 #include <algorithm>
 #include <cstdio>
 
-// The programs, compiled by fxc at build time from programs/*.hlsl (shader model 3.0 for both stages).
-#include "Fullscreen.vs.h"
-#include "Normals.ps.h"
-#include "DebugDepth.ps.h"
-#include "DebugNormals.ps.h"
-
 namespace scene
 {
     namespace
     {
         constexpr D3DFORMAT kIntz = static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z'));
-
-        template <class T>
-        void Release(T*& object)
-        {
-            if (object)
-            {
-                object->Release();
-                object = nullptr;
-            }
-        }
 
         struct Vertex
         {
@@ -261,14 +248,18 @@ namespace scene
             { 0, 8, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
             D3DDECL_END(),
         };
-        const bool ok = SUCCEEDED(m_device->CreateVertexDeclaration(elements, &m_declaration)) &&
-                        SUCCEEDED(m_device->CreateVertexShader(reinterpret_cast<const DWORD*>(g_vsFullscreen), &m_vertex)) &&
-                        SUCCEEDED(m_device->CreatePixelShader(reinterpret_cast<const DWORD*>(g_psNormals), &m_normalsShader)) &&
-                        SUCCEEDED(m_device->CreatePixelShader(reinterpret_cast<const DWORD*>(g_psDebugDepth), &m_debugDepth)) &&
-                        SUCCEEDED(m_device->CreatePixelShader(reinterpret_cast<const DWORD*>(g_psDebugNormals), &m_debugNormals));
+        const Programs& programs = Programs::Get();
+        const auto      code     = [&programs](Program program) { return static_cast<const DWORD*>(programs.Code(program)); };
+        const bool compiled = programs.GetState() == Programs::State::Ready;
+        const bool ok = compiled && SUCCEEDED(m_device->CreateVertexDeclaration(elements, &m_declaration)) &&
+                        SUCCEEDED(m_device->CreateVertexShader(code(Program::Fullscreen), &m_vertex)) &&
+                        SUCCEEDED(m_device->CreatePixelShader(code(Program::Normals), &m_normalsShader)) &&
+                        SUCCEEDED(m_device->CreatePixelShader(code(Program::DebugDepth), &m_debugDepth)) &&
+                        SUCCEEDED(m_device->CreatePixelShader(code(Program::DebugNormals), &m_debugNormals));
         if (!ok)
         {
-            wxl::Log::Warn("the full-screen programs could not be created: no normals, no debug view");
+            wxl::Log::Warn("the full-screen programs could not be created ({}): no normals, no debug view",
+                           compiled ? "the device refused them" : "they are not compiled");
             ReleaseDeviceObjects();
             m_programsFailed = true;
         }

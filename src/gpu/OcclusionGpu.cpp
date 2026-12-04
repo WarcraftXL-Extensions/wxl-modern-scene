@@ -2,32 +2,20 @@
 
 #include "gpu/OcclusionGpu.hpp"
 
+#include "gpu/Com.hpp"
+#include "gpu/OcclusionPass.hpp"
+#include "gpu/Programs.hpp"
+
 #include <windows.h>
 #include <d3d9.h>
 
 #include <algorithm>
 #include <cstring>
 
-// The programs, compiled by fxc at build time from programs/*.hlsl (shader model 3.0).
-#include "Fullscreen.vs.h"
-#include "OcclusionBlocks.ps.h"
-#include "OcclusionBox.vs.h"
-#include "OcclusionBox.ps.h"
-
 namespace scene
 {
     namespace
     {
-        template <class T>
-        void Release(T*& object)
-        {
-            if (object)
-            {
-                object->Release();
-                object = nullptr;
-            }
-        }
-
         struct QuadVertex
         {
             float x, y, u, v;
@@ -39,11 +27,6 @@ namespace scene
             { -1.0f, -1.0f, 0.0f, 1.0f },
             { 1.0f, -1.0f, 1.0f, 1.0f },
         };
-
-        // The twelve triangles and the twelve edges of a box whose corner k is (k & 1 ? max : min, k & 2 ..., k & 4 ...).
-        constexpr uint16_t kFaces[36] = { 0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1,
-                                          2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3 };
-        constexpr uint16_t kEdges[24] = { 0, 1, 2, 3, 4, 5, 6, 7, 0, 2, 1, 3, 4, 6, 5, 7, 0, 4, 1, 5, 2, 6, 3, 7 };
 
         uint64_t Ticks()
         {
@@ -58,47 +41,23 @@ namespace scene
             QueryPerformanceFrequency(&f);
             return f.QuadPart ? static_cast<float>(static_cast<double>(ticks) * 1e6 / static_cast<double>(f.QuadPart)) : 0.0f;
         }
+    }
 
-        /// Everything a pass of ours needs set, whatever the client left. The state block puts it all back.
-        void SetCommonState(IDirect3DDevice9* device)
-        {
-            device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
-            device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
-            device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
-            device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
-            device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
-            device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
-            device->SetRenderState(D3DRS_FOGENABLE, FALSE);
-            device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
-            device->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
-            device->SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, FALSE);
-            device->SetRenderState(D3DRS_DEPTHBIAS, 0);
-            device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, 0);
-        }
-
-        /// The eye-relative world-to-clip matrix as four float rows (the program reads it row-major).
-        void Rows(const occlusion::Mat4& worldToClip, const double eye[3], float out[16])
-        {
-            // clip = (p - eye + eye) * M: the translation row takes eye * M on top.
-            const double* m = worldToClip.m;
-            for (int c = 0; c < 4; ++c)
-            {
-                out[c]      = static_cast<float>(m[c]);
-                out[4 + c]  = static_cast<float>(m[4 + c]);
-                out[8 + c]  = static_cast<float>(m[8 + c]);
-                out[12 + c] = static_cast<float>(eye[0] * m[c] + eye[1] * m[4 + c] + eye[2] * m[8 + c] + m[12 + c]);
-            }
-        }
-
-        void Corners(const float mn[3], const float mx[3], const double eye[3], float out[24])
-        {
-            for (int k = 0; k < 8; ++k)
-            {
-                out[k * 3 + 0] = static_cast<float>(((k & 1) ? mx[0] : mn[0]) - eye[0]);
-                out[k * 3 + 1] = static_cast<float>(((k & 2) ? mx[1] : mn[1]) - eye[1]);
-                out[k * 3 + 2] = static_cast<float>(((k & 4) ? mx[2] : mn[2]) - eye[2]);
-            }
-        }
+    /// Everything a pass of the occlusion needs set, whatever the client left. The state block puts it all back.
+    void SetCommonState(IDirect3DDevice9* device)
+    {
+        device->SetRenderState(D3DRS_FILLMODE, D3DFILL_SOLID);
+        device->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        device->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        device->SetRenderState(D3DRS_ALPHATESTENABLE, FALSE);
+        device->SetRenderState(D3DRS_STENCILENABLE, FALSE);
+        device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
+        device->SetRenderState(D3DRS_FOGENABLE, FALSE);
+        device->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
+        device->SetRenderState(D3DRS_CLIPPLANEENABLE, 0);
+        device->SetRenderState(D3DRS_MULTISAMPLEANTIALIAS, FALSE);
+        device->SetRenderState(D3DRS_DEPTHBIAS, 0);
+        device->SetRenderState(D3DRS_SLOPESCALEDEPTHBIAS, 0);
     }
 
     OcclusionGpu::~OcclusionGpu()
@@ -161,12 +120,15 @@ namespace scene
             { 0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
             D3DDECL_END(),
         };
-        const bool ok = SUCCEEDED(m_device->CreateVertexDeclaration(quad, &m_quadDeclaration)) &&
+        const Programs& programs = Programs::Get();
+        const auto      code     = [&programs](Program program) { return static_cast<const DWORD*>(programs.Code(program)); };
+        const bool ok = programs.GetState() == Programs::State::Ready &&
+                        SUCCEEDED(m_device->CreateVertexDeclaration(quad, &m_quadDeclaration)) &&
                         SUCCEEDED(m_device->CreateVertexDeclaration(box, &m_boxDeclaration)) &&
-                        SUCCEEDED(m_device->CreateVertexShader(reinterpret_cast<const DWORD*>(g_vsFullscreen), &m_quadVertex)) &&
-                        SUCCEEDED(m_device->CreatePixelShader(reinterpret_cast<const DWORD*>(g_psOcclusionBlocks), &m_blocks)) &&
-                        SUCCEEDED(m_device->CreateVertexShader(reinterpret_cast<const DWORD*>(g_vsOcclusionBox), &m_boxVertex)) &&
-                        SUCCEEDED(m_device->CreatePixelShader(reinterpret_cast<const DWORD*>(g_psOcclusionBox), &m_boxPixel));
+                        SUCCEEDED(m_device->CreateVertexShader(code(Program::Fullscreen), &m_quadVertex)) &&
+                        SUCCEEDED(m_device->CreatePixelShader(code(Program::OcclusionBlocks), &m_blocks)) &&
+                        SUCCEEDED(m_device->CreateVertexShader(code(Program::OcclusionBoxVertex), &m_boxVertex)) &&
+                        SUCCEEDED(m_device->CreatePixelShader(code(Program::OcclusionBoxPixel), &m_boxPixel));
         if (!ok)
         {
             Release(m_quadDeclaration);
@@ -352,168 +314,6 @@ namespace scene
         uint32_t n = 0;
         for (const Slot& s : m_slots) n += s.pending;
         return n;
-    }
-
-    void OcclusionGpu::SetBoxState(const occlusion::Mat4& worldToClip, const double eye[3], bool queries)
-    {
-        SetCommonState(m_device);
-        if (queries)
-        {
-            // Against the depth that is bound, nothing written.
-            m_device->SetRenderState(D3DRS_ZENABLE, D3DZB_TRUE);
-            m_device->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-            m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 0);
-        }
-        else
-        {
-            m_device->SetRenderState(D3DRS_ZENABLE, D3DZB_FALSE);
-            m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
-        }
-        m_device->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-        float rows[16];
-        Rows(worldToClip, eye, rows);
-        m_device->SetVertexDeclaration(m_boxDeclaration);
-        m_device->SetVertexShader(m_boxVertex);
-        m_device->SetPixelShader(m_boxPixel);
-        m_device->SetVertexShaderConstantF(0, rows, 4);
-        const float white[4] = { 1, 1, 1, 1 };
-        m_device->SetPixelShaderConstantF(0, white, 1);
-        m_eye[0] = eye[0], m_eye[1] = eye[1], m_eye[2] = eye[2];
-    }
-
-    bool OcclusionGpu::OpenQueries(const occlusion::Mat4& worldToClip, const double eye[3])
-    {
-        if (!m_device || !m_supported || !MakePrograms()) return false;
-        if (!MakeBlock()) return false;
-        if (FAILED(m_block->Capture())) return false;
-        SetBoxState(worldToClip, eye, true);
-        m_queriesOpen = true;
-        return true;
-    }
-
-    void OcclusionGpu::CloseQueries()
-    {
-        if (!m_queriesOpen) return;
-        m_queriesOpen = false;
-        m_block->Apply();
-    }
-
-    bool OcclusionGpu::Begin(uint32_t& handle)
-    {
-        if (!m_queriesOpen) return false;
-        for (uint32_t k = 0; k < kQueries; ++k)
-        {
-            if (m_queryBusy[k]) continue;
-            if (!m_queries[k] && (FAILED(m_device->CreateQuery(D3DQUERYTYPE_OCCLUSION, &m_queries[k])) || !m_queries[k]))
-            {
-                m_queries[k] = nullptr;
-                return false;
-            }
-            m_queries[k]->Issue(D3DISSUE_BEGIN);
-            m_queryBusy[k] = true;
-            handle         = k;
-            return true;
-        }
-        return false;
-    }
-
-    void OcclusionGpu::Draw(const float boxMin[3], const float boxMax[3])
-    {
-        float corners[24];
-        Corners(boxMin, boxMax, m_eye, corners);
-        m_device->DrawIndexedPrimitiveUP(D3DPT_TRIANGLELIST, 0, 8, 12, kFaces, D3DFMT_INDEX16, corners, sizeof(float) * 3);
-    }
-
-    void OcclusionGpu::End(uint32_t handle)
-    {
-        if (handle < kQueries && m_queries[handle]) m_queries[handle]->Issue(D3DISSUE_END);
-    }
-
-    int OcclusionGpu::Read(uint32_t handle, uint32_t& pixels)
-    {
-        if (handle >= kQueries || !m_queries[handle] || !m_queryBusy[handle]) return -1;
-        DWORD visible = 0;
-        const HRESULT hr = m_queries[handle]->GetData(&visible, sizeof visible, 0);
-        if (hr == S_FALSE) return 0;
-        m_queryBusy[handle] = false;
-        if (FAILED(hr)) return -1;
-        pixels = visible;
-        return 1;
-    }
-
-    void OcclusionGpu::Drop(uint32_t handle)
-    {
-        if (handle < kQueries) m_queryBusy[handle] = false;
-    }
-
-    void OcclusionGpu::DrawBoxes(const std::vector<DebugBox>& boxes, const occlusion::Mat4& worldToClip, const double eye[3])
-    {
-        if (boxes.empty() || !m_device || !m_supported || !MakePrograms()) return;
-        if (!MakeBlock()) return;
-        if (FAILED(m_block->Capture())) return;
-        SetBoxState(worldToClip, eye, false);
-        for (const DebugBox& b : boxes)
-        {
-            const float colour[4] = { ((b.argb >> 16) & 0xFF) / 255.0f, ((b.argb >> 8) & 0xFF) / 255.0f, (b.argb & 0xFF) / 255.0f, 1.0f };
-            m_device->SetPixelShaderConstantF(0, colour, 1);
-            float corners[24];
-            Corners(b.min, b.max, eye, corners);
-            m_device->DrawIndexedPrimitiveUP(D3DPT_LINELIST, 0, 8, 12, kEdges, D3DFMT_INDEX16, corners, sizeof(float) * 3);
-        }
-        m_block->Apply();
-    }
-
-    void OcclusionGpu::TimerBegin(uint32_t slot)
-    {
-        if (slot >= kTimers || !m_device || !m_timestamps) return;
-        Timer& t = m_timers[slot][m_timerNext[slot]];
-        if (t.state != 0) return; // the ring is full of readings not back yet: this frame is not timed
-        if (!t.disjoint)
-        {
-            if (FAILED(m_device->CreateQuery(D3DQUERYTYPE_TIMESTAMPDISJOINT, &t.disjoint)) ||
-                FAILED(m_device->CreateQuery(D3DQUERYTYPE_TIMESTAMPFREQ, &t.frequency)) ||
-                FAILED(m_device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &t.begin)) ||
-                FAILED(m_device->CreateQuery(D3DQUERYTYPE_TIMESTAMP, &t.end)))
-            {
-                Release(t.disjoint), Release(t.frequency), Release(t.begin), Release(t.end);
-                m_timestamps = false;
-                return;
-            }
-        }
-        t.disjoint->Issue(D3DISSUE_BEGIN);
-        t.begin->Issue(D3DISSUE_END);
-        t.state = 1;
-    }
-
-    void OcclusionGpu::TimerEnd(uint32_t slot)
-    {
-        if (slot >= kTimers || !m_timestamps) return;
-        Timer& t = m_timers[slot][m_timerNext[slot]];
-        if (t.state != 1) return;
-        t.end->Issue(D3DISSUE_END);
-        t.frequency->Issue(D3DISSUE_END);
-        t.disjoint->Issue(D3DISSUE_END);
-        t.state            = 2;
-        m_timerNext[slot]  = (m_timerNext[slot] + 1) % kTimerRing;
-    }
-
-    void OcclusionGpu::PollTimers(double milliseconds[kTimers], uint32_t readings[kTimers])
-    {
-        for (uint32_t slot = 0; slot < kTimers; ++slot)
-            for (Timer& t : m_timers[slot])
-            {
-                if (t.state != 2) continue;
-                BOOL    disjoint = TRUE;
-                UINT64  frequency = 0, begin = 0, end = 0;
-                if (t.disjoint->GetData(&disjoint, sizeof disjoint, 0) != S_OK) continue;
-                if (t.frequency->GetData(&frequency, sizeof frequency, 0) != S_OK) continue;
-                if (t.begin->GetData(&begin, sizeof begin, 0) != S_OK) continue;
-                if (t.end->GetData(&end, sizeof end, 0) != S_OK) continue;
-                t.state = 0;
-                if (disjoint || !frequency || end < begin) continue;
-                milliseconds[slot] += static_cast<double>(end - begin) * 1000.0 / static_cast<double>(frequency);
-                ++readings[slot];
-            }
     }
 
     void OcclusionGpu::ForgetDevice()
