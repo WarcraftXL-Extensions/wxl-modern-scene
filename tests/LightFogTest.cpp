@@ -37,7 +37,7 @@ namespace
 
     void Fog()
     {
-        // CalcFogRate as the decompiled client has it: range = min(farClip, 700) - 200; the rate from 1.5 to 7.
+        // CalcFogRate as the client computes it: range = min(farClip, 700) - 200; the rate from 1.5 to 7.
         Check(Near(ClientFogRate(0.0f, 0.0f, 1277.0f), 7.0f) && Near(ClientFogRate(0.0f, 500.0f, 1277.0f), 1.5f) &&
                   Near(ClientFogRate(0.0f, 250.0f, 1277.0f), 4.25f) && Near(ClientFogRate(0.2f, 250.0f, 1277.0f), 4.8f) &&
                   Near(ClientFogRate(0.0f, 900.0f, 1277.0f), 1.5f) && Near(ClientFogRate(0.0f, 250.0f, 500.0f), 1.5f + (1.0f - 250.0f / 300.0f) * 5.5f),

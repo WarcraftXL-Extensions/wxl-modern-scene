@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The retail fog of a LightData row written in the 3.3.5 client's fog terms. No client code: the tests link it.
 //
-// What the client does with fog (the decompiled DayNight code, checked against the 12340 image):
+// What the 12340 client does with fog (its DayNight functions):
 //   LoadLightingBands: m_fogEnd = float band 0 (yards), m_fogStartMul = float band 1 held to [-1, 1].
 //   CalcColors: m_fogEnd held to 10 at least; in fog mode 1 (set by DayNight::Update for maps from 530 on when the device
 //     caps allow) and m_fogEnd >= 27.777779: m_fogRate = CalcFogRate(start * end, end) and m_fogEnd = the far clip; then a
