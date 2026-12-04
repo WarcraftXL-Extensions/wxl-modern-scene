@@ -5,10 +5,11 @@
 #pragma once
 
 #include "SceneSettings.hpp"
-#include "api/SceneApi.h"
 #include "gpu/SceneGpu.hpp"
 #include "scene/Depth.hpp"
 #include "scene/Targets.hpp"
+
+#include <wxl/abi/Scene.h>
 
 #include <cstdint>
 

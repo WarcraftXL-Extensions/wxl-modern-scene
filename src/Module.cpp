@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // wxl-modern-scene: the world's depth and view-space normals, readable as textures every frame, for every extension.
 // Entry point: settings, the compile of the programs before the device exists, the render events, the client's release
-// of its device resources, the wxl.scene service, the light feed.
+// of its device resources, the wxl.scene service, the light feed, the fog state.
 
+#include "FogSettings.settings.hpp"
 #include "LightSettings.settings.hpp"
 #include "OcclusionRuntime.hpp"
 #include "Runtime.hpp"
 #include "SceneSettings.settings.hpp"
 #include "api/Service.hpp"
+#include "fog/FogFrame.hpp"
 #include "gpu/Programs.hpp"
 #include "light/LightFeed.hpp"
 
@@ -24,6 +26,7 @@ class SceneExtension : public Extension
 {
     Settings<SceneSettings> settings;
     Settings<LightSettings> lightSettings;
+    Settings<FogSettings>   fogSettings;
     scene::light::Feed      lightFeed;
     Interception            releasing;
     Interception            released;
@@ -56,10 +59,18 @@ class SceneExtension : public Extension
         // the client's tables by wxl-db2.
         lightFeed.Start(&lightSettings.Values());
 
+        // The fog state is made at the start of each world frame from the light state at the camera (wxl.light), and read
+        // by the draws that follow the fog through wxl.scene.fog.
+        fogSettings.Start();
+        scene::fog::Start(&fogSettings.Values());
+
         if (!scene::service::Publish()) Log::Warn("the wxl.scene service could not be published");
         if (!scene::service::PublishOcclusion()) Log::Warn("the wxl.scene.occlusion service could not be published");
         else Log::Info("service wxl.scene.occlusion v{} published{}", WXL_SCENE_OCCLUSION_API_VERSION,
                        settings->Occlusion ? "" : "; switched off by the Occlusion setting");
+        if (!scene::service::PublishFog()) Log::Warn("the wxl.scene.fog service could not be published");
+        else Log::Info("service wxl.scene.fog v{} published; the state is computed at the start of each world frame",
+                       WXL_SCENE_FOG_API_VERSION);
         Log::Info("service wxl.scene v{} published; {}", WXL_SCENE_API_VERSION,
                   settings->Enabled ? "the depth is captured from the first world pass" : "switched off by the Enabled setting");
         // The device is probed, and the line saying how the depth is made is written, at the first frame that has one.
@@ -68,6 +79,7 @@ class SceneExtension : public Extension
     void OnFrame(void* device) override { scene::Runtime::Get().OnDevice(device); }
     void OnWorldRender(void* device) override
     {
+        scene::fog::WorldFrame();
         scene::Runtime::Get().WorldRender(device);
         scene::OcclusionRuntime::Get().WorldRender(device);
     }

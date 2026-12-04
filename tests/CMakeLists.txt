@@ -64,3 +64,17 @@ if(_light_retail_db2)
 endif()
 set_tests_properties(wxl-modern-scene-light-retail-test PROPERTIES SKIP_RETURN_CODE 77
                      ENVIRONMENT "WXL_DB2_LIGHT_ROOT=${WXL_DB2_LIGHT_ROOT}")
+
+# The fog state (src/fog): the fog record a light state makes against numbers worked out from the retail programs, the opaque
+# distance, the ramp row and its bounds, the light state held at the camera, the view's end, and the fog styles, on made-up
+# states (no client, no data).
+wxl_add_unit_test(wxl-modern-scene-fog-record-test SOURCES FogRecordTest.cpp LINK wxl-modern-scene-fog)
+wxl_add_unit_test(wxl-modern-scene-fog-state-test SOURCES FogStateTest.cpp LINK wxl-modern-scene-fog)
+wxl_add_unit_test(wxl-modern-scene-fog-styles-test SOURCES FogStylesTest.cpp LINK wxl-modern-scene-fog)
+
+# A fog_styles.json of the game against the reader: the file named by WXL_FOG_STYLES_FILE (no default). Without it the test is
+# skipped (code 77).
+set(WXL_FOG_STYLES_FILE "$ENV{WXL_FOG_STYLES_FILE}" CACHE FILEPATH "A fog_styles.json, for the fog styles test against a real file")
+wxl_add_unit_test(wxl-modern-scene-fog-styles-file-test SOURCES FogStylesFileTest.cpp LINK wxl-modern-scene-fog)
+set_tests_properties(wxl-modern-scene-fog-styles-file-test PROPERTIES SKIP_RETURN_CODE 77
+                     ENVIRONMENT "WXL_FOG_STYLES_FILE=${WXL_FOG_STYLES_FILE}")

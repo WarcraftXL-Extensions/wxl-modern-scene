@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "api/SceneOcclusionApi.h"
+#include <wxl/abi/SceneOcclusion.h>
 
 #include <cstdint>
 #include <deque>

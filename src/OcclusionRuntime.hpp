@@ -7,10 +7,11 @@
 #pragma once
 
 #include "SceneSettings.hpp"
-#include "api/SceneOcclusionApi.h"
 #include "gpu/OcclusionGpu.hpp"
 #include "occlusion/Occlusion.hpp"
 #include "occlusion/Verify.hpp"
+
+#include <wxl/abi/SceneOcclusion.h>
 
 #include <cstdint>
 #include <vector>

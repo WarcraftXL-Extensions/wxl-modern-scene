@@ -1,8 +1,9 @@
 # wxl-modern-scene
 
 A [WarcraftXL](https://github.com/WarcraftXL/wxl-core) extension for the 3.3.5a client (12340): a DLL the core loads
-that makes the world's depth and view-space normals readable as textures every frame, and tells which world boxes are
-surely hidden. Other extensions use them through two services, `wxl.scene` and `wxl.scene.occlusion`.
+that makes the world's depth and view-space normals readable as textures every frame, tells which world boxes are
+surely hidden, and publishes the world's fog state. Other extensions use them through three services, `wxl.scene`,
+`wxl.scene.occlusion` and `wxl.scene.fog`, declared in the SDK (`wxl/Scene.hpp`, `wxl/SceneOcclusion.hpp`, `wxl/SceneFog.hpp`).
 
 ## Build
 
@@ -24,8 +25,8 @@ The shaders in `programs/` are compiled when the game starts: no shader compiler
 
 ## Documentation
 
-In the WarcraftXL documentation, `extensions/wxl-modern-scene/`: install, settings, the services, the occlusion, build
-and tests, troubleshooting.
+In the WarcraftXL documentation, `extensions/wxl-modern-scene/`: install, settings, the services, the occlusion, the fog
+state (`scene/fog-state.md`), build and tests, troubleshooting.
 
 ## License
 

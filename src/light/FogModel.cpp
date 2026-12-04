@@ -18,12 +18,6 @@ namespace scene::light
         constexpr float kRateSpan = 7.0f - 1.5f;
         // CalcColors takes the rate path at or above this band end, in yards (client address 0x00A41B20).
         constexpr float kRatePathMinEnd = 27.777779f;
-        // The end ramp's slope: 1 / (1 - 0.3), the constant the retail pixel shaders multiply the ramp by.
-        constexpr float kEndRampSlope = 1.428571f;
-        // GUESS: the unit of FogDensity. The shader takes the exponent per yard from the register with no scale of its own,
-        // so the CPU hands it density x some unit; no source gives the unit. 0.001 reads "1000 / FogDensity yards" as the
-        // distance of one e-fold. To change when the CPU side is known.
-        constexpr float kDensityUnit = 0.001f;
         // The fit's samples: this many distances from the camera to the far clip, equally spaced. GUESS: equal weights
         // (no source says which distances the eye reads most).
         constexpr int kSamples = 64;

@@ -29,6 +29,13 @@
 
 namespace scene::light
 {
+    /// The end ramp's slope: 1 / (1 - 0.3), the constant the retail pixel shaders multiply the ramp by.
+    inline constexpr float kEndRampSlope = 1.428571f;
+    /// GUESS: the unit of FogDensity. The shader takes the exponent per yard from the register with no scale of its own, so
+    /// the CPU hands it density x some unit; no source gives the unit. 0.001 reads "1000 / FogDensity yards" as the distance
+    /// of one e-fold. To change when the CPU side is known. The fog state (src/fog) reads the same unit.
+    inline constexpr float kDensityUnit = 0.001f;
+
     /// What the running client says about its fog.
     struct ClientFog
     {

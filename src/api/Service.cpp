@@ -4,10 +4,11 @@
 
 #include "OcclusionRuntime.hpp"
 #include "Runtime.hpp"
-#include "api/Scene.hpp"
-#include "api/SceneApi.h"
-#include "api/SceneOcclusion.hpp"
+#include "fog/FogFrame.hpp"
 
+#include <wxl/Scene.hpp>
+#include <wxl/SceneFog.hpp>
+#include <wxl/SceneOcclusion.hpp>
 #include <wxl/Service.hpp>
 
 namespace scene::service
@@ -47,9 +48,18 @@ namespace scene::service
                                                     &Capture, &TakeMissed, &GetStats, &DebugBox, &GpuTimerBegin, &GpuTimerEnd };
     }
 
+    namespace
+    {
+        uint32_t __cdecl GetFogState(WXL_SceneFogState* out) { return fog::CopyState(out); }
+
+        const WXL_SceneFogApi g_fog = { sizeof(WXL_SceneFogApi), WXL_SCENE_FOG_API_VERSION, &GetFogState };
+    }
+
     const WXL_SceneApi& Table() { return g_table; }
 
-    bool Publish() { return wxl::Publish<Scene>(&g_table); }
+    bool Publish() { return wxl::Publish<wxl::Scene>(&g_table); }
 
-    bool PublishOcclusion() { return wxl::Publish<SceneOcclusion>(&g_occlusion); }
+    bool PublishOcclusion() { return wxl::Publish<wxl::SceneOcclusion>(&g_occlusion); }
+
+    bool PublishFog() { return wxl::Publish<wxl::SceneFog>(&g_fog); }
 }

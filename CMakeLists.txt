@@ -16,6 +16,8 @@ set_target_properties(wxl-modern-scene-core PROPERTIES
     CXX_STANDARD 20
     CXX_STANDARD_REQUIRED ON
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+# The occlusion's counters are the SDK's (wxl/abi/SceneOcclusion.h).
+target_link_libraries(wxl-modern-scene-core PUBLIC WarcraftXL::sdk)
 
 # The light feed's maths and bookkeeping: the retail lighting state as the client's CurrentLight, the fog in the client's
 # terms, the zone light blends, where a light record comes from. No client code. The DLL and the tests link it.
@@ -30,6 +32,21 @@ set_target_properties(wxl-modern-scene-light PROPERTIES
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 target_include_directories(wxl-modern-scene-light PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(wxl-modern-scene-light PUBLIC WarcraftXL::sdk)
+
+# The fog state's maths and bookkeeping: the fog record from the light state, the opaque distance and the ramp row, the
+# light state held at the camera, the view's end rules, the fog styles. No client code. The DLL and the tests link it.
+add_library(wxl-modern-scene-fog STATIC
+    src/fog/FogState.cpp
+    src/fog/FogStyles.cpp
+    src/fog/LightHold.cpp
+    src/fog/RetailFogModel.cpp
+    src/fog/ViewFog.cpp)
+set_target_properties(wxl-modern-scene-fog PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_include_directories(wxl-modern-scene-fog PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(wxl-modern-scene-fog PUBLIC wxl-modern-scene-light WarcraftXL::sdk)
 
 # The Direct3D 9 side: the passes of the scene and of the occlusion, and the programs. programs/*.hlsl are embedded as
 # text (wxl_embed_text) and compiled at run time by wxl/d3d9/Programs.hpp; no shader compiler is needed to build. The DLL
@@ -59,13 +76,19 @@ wxl_add_extension(wxl-modern-scene
         src/OcclusionRuntime.cpp
         src/api/Service.cpp
         src/light/LightFeed.cpp
+        src/fog/FogFrame.cpp
+        src/fog/FogStyleFile.cpp
+        src/fog/ViewDistance.cpp
     MANIFEST wxl.json
-    SETTINGS src/SceneSettings.hpp src/LightSettings.hpp
-    LINK WarcraftXL::game wxl-modern-scene-gpu wxl-modern-scene-light)
+    SETTINGS src/SceneSettings.hpp src/LightSettings.hpp src/FogSettings.hpp
+    LINK WarcraftXL::game wxl-modern-scene-gpu wxl-modern-scene-light wxl-modern-scene-fog)
 target_include_directories(wxl-modern-scene PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+# windows.h, included by the fog state's files, must not define min and max.
+target_compile_definitions(wxl-modern-scene PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 enable_testing()
 wxl_add_load_test(wxl-modern-scene ARGS
     --expect-log "wxl-modern-scene: service wxl.scene v1 published; the depth is captured from the first world pass"
-    --expect-log "wxl-modern-scene: service wxl.scene.occlusion v1 published")
+    --expect-log "wxl-modern-scene: service wxl.scene.occlusion v1 published"
+    --expect-log "wxl-modern-scene: service wxl.scene.fog v1 published; the state is computed at the start of each world frame")
 add_subdirectory(tests)
