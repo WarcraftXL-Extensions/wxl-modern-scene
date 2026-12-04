@@ -20,8 +20,8 @@ target_compile_definitions(wxl-modern-scene-capture-test PRIVATE WIN32_LEAN_AND_
 wxl_add_unit_test(wxl-modern-scene-scene-depth-test SOURCES SceneDepthTest.cpp LINK wxl-modern-scene-core)
 target_compile_definitions(wxl-modern-scene-scene-depth-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
-# The programs are the ones the DLL embeds, compiled at run time: a compile that fails fails the test (skipped, code 77,
-# without d3dcompiler_47.dll), and this checks their version tokens.
+# The programs are the ones the DLL embeds (the colour grading's included), compiled at run time: a compile that fails
+# fails the test (skipped, code 77, without d3dcompiler_47.dll), and this checks their version tokens.
 wxl_add_unit_test(wxl-modern-scene-programs-test SOURCES ProgramsTest.cpp LINK wxl-modern-scene-gpu)
 set_tests_properties(wxl-modern-scene-programs-test PROPERTIES SKIP_RETURN_CODE 77)
 
@@ -104,3 +104,16 @@ wxl_add_unit_test(wxl-modern-scene-maplight-service-test SOURCES MapLightService
 target_compile_definitions(wxl-modern-scene-maplight-service-test PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 # A draw's places filled again by the lights' choice, the kept choices, the draw's counts and the probe.
 wxl_add_unit_test(wxl-modern-scene-maplight-draw-test SOURCES MapLightDrawTest.cpp LINK wxl-modern-scene-maplight)
+
+# The passes that act on the whole image (src/post): the colour grading's arithmetic (strip sampling, weights, table
+# selection, fading, BLP header) on made-up tables, and the native sun shafts' parameter block and pass flags (no client,
+# no renderer).
+wxl_add_unit_test(wxl-modern-scene-color-grade-test SOURCES ColorGradeTest.cpp LINK wxl-modern-scene-post)
+wxl_add_unit_test(wxl-modern-scene-sun-shafts-test SOURCES SunShaftsTest.cpp INCLUDE "${PROJECT_SOURCE_DIR}/src")
+
+# A retail colour grading lookup file against the reader: the BLP named by WXL_GRADE_BLP (no default). Without it the test is
+# skipped (code 77).
+set(WXL_GRADE_BLP "$ENV{WXL_GRADE_BLP}" CACHE FILEPATH "A retail colour grading lookup BLP, for the colour grading test against a real file")
+wxl_add_unit_test(wxl-modern-scene-color-grade-file-test SOURCES ColorGradeFileTest.cpp LINK wxl-modern-scene-post)
+set_tests_properties(wxl-modern-scene-color-grade-file-test PROPERTIES SKIP_RETURN_CODE 77
+                     ENVIRONMENT "WXL_GRADE_BLP=${WXL_GRADE_BLP}")

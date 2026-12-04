@@ -11,6 +11,7 @@
 
 #include "FogSettings.hpp"
 
+#include <wxl/abi/Light.h>
 #include <wxl/abi/SceneFog.h>
 
 #include <cstdint>
@@ -25,4 +26,8 @@ namespace scene::fog
 
     /// What GetState answers: the state of the last world frame copied into `out` (up to its structSize); out->active.
     uint32_t CopyState(WXL_SceneFogState* out);
+
+    /// The light state the fog was last made from: wxl.light's at the camera, or the one held (RetailFogHoldLight); null
+    /// before any. The ambient occlusion reads its shadow opacity.
+    const WXL_LightState* CameraLight();
 }

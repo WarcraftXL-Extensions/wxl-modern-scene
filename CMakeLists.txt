@@ -71,11 +71,23 @@ set_target_properties(wxl-modern-scene-maplight PROPERTIES
 target_include_directories(wxl-modern-scene-maplight PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(wxl-modern-scene-maplight PUBLIC WarcraftXL::sdk)
 
-# The Direct3D 9 side: the passes of the scene and of the occlusion, and the programs. programs/*.hlsl are embedded as
-# text (wxl_embed_text) and compiled at run time by wxl/d3d9/Programs.hpp; no shader compiler is needed to build. The DLL
-# and the GPU tests link it.
+# The colour grading's maths: a lookup strip sampled, the pass's weights, the table a light state asks for, the fade from
+# one table to the next, the BLP header of a strip. No client code. The DLL and the tests link it.
+add_library(wxl-modern-scene-post STATIC
+    src/post/ColorGrade.cpp)
+set_target_properties(wxl-modern-scene-post PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+target_include_directories(wxl-modern-scene-post PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(wxl-modern-scene-post PUBLIC WarcraftXL::sdk)
+
+# The Direct3D 9 side: the passes of the scene and of the occlusion, and the programs, the colour grading's among them.
+# programs/*.hlsl are embedded as text (wxl_embed_text) and compiled at run time by wxl/d3d9/Programs.hpp; no shader
+# compiler is needed to build. The DLL and the GPU tests link it.
 add_library(wxl-modern-scene-gpu STATIC
     src/gpu/Programs.cpp
+    src/post/GradePrograms.cpp
     src/gpu/SceneGpu.cpp
     src/gpu/OcclusionGpu.cpp
     src/gpu/OcclusionBoxes.cpp
@@ -90,6 +102,13 @@ wxl_embed_text(wxl-modern-scene-gpu Fullscreen.hlsl.hpp kFullscreenHlsl "${CMAKE
 wxl_embed_text(wxl-modern-scene-gpu Normals.hlsl.hpp    kNormalsHlsl    "${CMAKE_CURRENT_SOURCE_DIR}/programs/Normals.hlsl")
 wxl_embed_text(wxl-modern-scene-gpu Debug.hlsl.hpp      kDebugHlsl      "${CMAKE_CURRENT_SOURCE_DIR}/programs/Debug.hlsl")
 wxl_embed_text(wxl-modern-scene-gpu Occlusion.hlsl.hpp  kOcclusionHlsl  "${CMAKE_CURRENT_SOURCE_DIR}/programs/Occlusion.hlsl")
+wxl_embed_text(wxl-modern-scene-gpu ColorGrade.hlsl.hpp kColorGradeHlsl "${CMAKE_CURRENT_SOURCE_DIR}/programs/ColorGrade.hlsl")
+
+# The native programs (shaders/native/*.hlsl, *.hlsli: the colour grading's, the ambient occlusion's, the sun shafts')
+# are read by a renderer that draws the client's GX stream itself (wxl.gxnative) as SPIR-V files beside the DLL,
+# Extensions/wxl-modern-scene/shaders/<name>.spv (<name>.cs.spv for a compute program). This build does not make them: the
+# passes that use them are off (the colour grading's native pass) or off by default (RetailAmbientOcclusion,
+# RetailSunShafts).
 
 wxl_add_extension(wxl-modern-scene
     SOURCES
@@ -105,11 +124,17 @@ wxl_add_extension(wxl-modern-scene
         src/maplight/MapLightFrame.cpp
         src/maplight/MapLightReport.cpp
         src/maplight/MapLightSelect.cpp
+        src/post/GradePass.cpp
+        src/post/GradeTables.cpp
+        src/post/NativeAo.cpp
+        src/post/SunShafts.cpp
+        src/post/PostFrame.cpp
     MANIFEST wxl.json
-    SETTINGS src/SceneSettings.hpp src/LightSettings.hpp src/FogSettings.hpp src/MapLightSettings.hpp
-    LINK WarcraftXL::game wxl-modern-scene-gpu wxl-modern-scene-light wxl-modern-scene-fog wxl-modern-scene-maplight)
+    SETTINGS src/SceneSettings.hpp src/LightSettings.hpp src/FogSettings.hpp src/MapLightSettings.hpp src/post/PostSettings.hpp
+    LINK WarcraftXL::game wxl-modern-scene-gpu wxl-modern-scene-light wxl-modern-scene-fog wxl-modern-scene-maplight
+         wxl-modern-scene-post)
 target_include_directories(wxl-modern-scene PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-# windows.h, included by the fog state's and the map lights' files, must not define min and max.
+# windows.h, included by the fog state's, the map lights' and the colour grading's files, must not define min and max.
 target_compile_definitions(wxl-modern-scene PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 enable_testing()

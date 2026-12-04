@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The programs the DLL embeds: the seven of programs/*.hlsl compile to shader model 3.0 bytecode through
-// wxl/d3d9/Programs.hpp, a source that does not compile says why, and the macros of a compile are defined. Skipped (77)
-// without d3dcompiler_47.dll.
+// The programs the DLL embeds: the seven of programs/*.hlsl and the colour grading's two (programs/ColorGrade.hlsl)
+// compile to shader model 3.0 bytecode through wxl/d3d9/Programs.hpp, a source that does not compile says why, and the
+// macros of a compile are defined. Skipped (77) without d3dcompiler_47.dll.
 
 #include "Check.hpp"
 
 #include "gpu/Programs.hpp"
+#include "post/GradePrograms.hpp"
 
 #include <wxl/d3d9/Programs.hpp>
 
@@ -61,6 +62,16 @@ int main()
         const auto* code = static_cast<const uint32_t*>(programs.Code(expected.program));
         Check(code && code[0] == expected.token, expected.name);
     }
+
+    scene::post::GradePrograms& grade = scene::post::GradePrograms::Get();
+    Check(!grade.Ready() && grade.Vertex() == nullptr, "the colour grading's programs: none before OnStart");
+    const bool graded = grade.Compile();
+    Check(graded, "the colour grading's programs compile");
+    if (!graded) std::printf("     %s\n", grade.Error().c_str());
+    const auto* gradeVertex = static_cast<const uint32_t*>(grade.Vertex());
+    const auto* gradePixel  = static_cast<const uint32_t*>(grade.Pixel());
+    Check(gradeVertex && gradeVertex[0] == kVertex30 && gradePixel && gradePixel[0] == kPixel30,
+          "ColorGrade.hlsl gives a vs_3_0 program (VERTEX 1) and a ps_3_0 one");
 
     const wxl::d3d9::Program bad = wxl::d3d9::CompileProgram("float4 main( {", "main", "ps_3_0", {}, "bad.hlsl");
     Check(!bad && !bad.error.empty(), "a source that does not compile answers the compiler's text");

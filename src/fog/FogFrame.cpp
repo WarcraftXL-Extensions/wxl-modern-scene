@@ -357,4 +357,6 @@ namespace scene::fog
         out->structSize = size;
         return g_state.active;
     }
+
+    const WXL_LightState* CameraLight() { return g_hold.Kept(); }
 }

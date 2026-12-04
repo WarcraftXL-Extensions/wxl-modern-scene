@@ -2,7 +2,7 @@
 // wxl-modern-scene: the world's depth and view-space normals, readable as textures every frame, for every extension.
 // Entry point: settings, the compile of the programs before the device exists, the render events, the end of the client's
 // map object groups pass (where the occluders' depth is taken), the client's release of its device resources, the wxl.scene
-// service, the light feed, the fog state, the map lights.
+// service, the light feed, the fog state, the map lights, the passes that act on the whole image.
 
 #include "FogSettings.settings.hpp"
 #include "LightSettings.settings.hpp"
@@ -16,6 +16,8 @@
 #include "light/LightFeed.hpp"
 #include "maplight/MapLightFrame.hpp"
 #include "maplight/MapLightSelect.hpp"
+#include "post/PostFrame.hpp"
+#include "post/PostSettings.settings.hpp"
 
 #include <wxl/CoreServices.hpp>
 #include <wxl/Intercept.hpp>
@@ -34,11 +36,15 @@ class SceneExtension : public Extension
     Settings<LightSettings>    lightSettings;
     Settings<FogSettings>      fogSettings;
     Settings<MapLightSettings> mapLightSettings;
+    Settings<PostSettings>     postSettings;
     scene::light::Feed         lightFeed;
     scene::maplight::Hooks     mapLightHooks;
     Interception               releasing;
     Interception               released;
     Interception               mapObjectsDrawn;
+    Listener                   postFollow;
+    Listener                   postLiquid;
+    Listener                   postWorldEnd;
 
     void OnStart() override
     {
@@ -86,6 +92,19 @@ class SceneExtension : public Extension
         scene::maplight::Start(&mapLightSettings.Values());
         mapLightHooks.Start();
 
+        // The passes that act on the whole image: the colour grading's programs compiled here too (a failed compile is
+        // logged and leaves the grading off). The ambient occlusion runs at the second liquid pass before the other
+        // extensions' handlers of the event (the height fog and the water are drawn there), the sun shafts and the colour
+        // grading at the world's end after theirs (the fog's and the water's ends), before the interface. Changed() is
+        // raised for every setting of the extension: the passes take theirs again.
+        postSettings.Start();
+        scene::post::Start(&postSettings.Values());
+        postFollow   = On(postSettings.Changed(), [](const auto&) { scene::post::Follow(); });
+        postLiquid   = On<LiquidRender>([](const LiquidRenderArgs& pass) { scene::post::LiquidRender(pass.passType); },
+                                        priority::First);
+        postWorldEnd = On<WorldRenderEnd>([](const WorldRenderEndArgs& end) { scene::post::WorldRenderEnd(end.device); },
+                                          priority::Last);
+
         if (!scene::service::Publish()) Log::Warn("the wxl.scene service could not be published");
         if (!scene::service::PublishOcclusion()) Log::Warn("the wxl.scene.occlusion service could not be published");
         else Log::Info("service wxl.scene.occlusion v{} published{}", WXL_SCENE_OCCLUSION_API_VERSION,
@@ -108,6 +127,7 @@ class SceneExtension : public Extension
         scene::maplight::WorldFrame();
         scene::Runtime::Get().WorldRender(device);
         scene::OcclusionRuntime::Get().WorldRender(device);
+        scene::post::WorldRender();
     }
     void OnLiquidRender(const LiquidRenderArgs&) override { scene::Runtime::Get().LiquidRender(); }
     void OnWorldSceneEnd(void*, void*) override { scene::Runtime::Get().WorldSceneEnd(); }
@@ -121,6 +141,7 @@ class SceneExtension : public Extension
     {
         scene::OcclusionRuntime::Get().DeviceLost();
         scene::Runtime::Get().DeviceLost(params);
+        scene::post::DeviceLost();
     }
     void OnWorldEnter(MapId) override { scene::OcclusionRuntime::Get().WorldChanged(); }
     void OnWorldLeave(MapId) override
