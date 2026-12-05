@@ -128,9 +128,10 @@ namespace scene::fog
         FogRecord record;
         auto& f = record.f;
 
-        const bool endGiven = state.fogEnd > 0.0f;
-        const bool endColourGiven = state.endFogColorDistance > 0.0f;
-        const bool sunGiven = !Black(state.sunFogColor) && state.sunFogAngle < kSunConeLimit;
+        // A NaN input counts as given: it reaches the record, which is then not finite and refused by its caller.
+        const bool endGiven = !(state.fogEnd <= 0.0f);
+        const bool endColourGiven = !(state.endFogColorDistance <= 0.0f);
+        const bool sunGiven = !Black(state.sunFogColor) && !(state.sunFogAngle >= kSunConeLimit);
         const bool viewGiven = scene.viewEnd > scene.viewStart && scene.viewEnd > 0.0f;
         bool zeroCurve = true;
         for (const float g : state.fogHeightCoefficients)

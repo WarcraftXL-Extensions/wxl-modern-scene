@@ -188,6 +188,16 @@ namespace
               "a far clip that is not a number: MakeFog makes nothing");
         Check(OpaqueDistance(RecordOf(Row6412(), Camera(0.0f)), 0.05f, nan.farClip) == 0.0f,
               "OpaqueDistance: a far clip that is not a number gives 0");
+
+        // An input that is not a number reaches the record: MakeFog refuses it.
+        for (float WXL_LightState::*input : {&WXL_LightState::fogEnd, &WXL_LightState::endFogColorDistance, &WXL_LightState::sunFogAngle})
+        {
+            WXL_LightState bad = Row6412();
+            bad.sunFogColor = Rgb(0xFFFFFF);   // a sun to read the angle of
+            bad.*input = std::numeric_limits<float>::quiet_NaN();
+            const FogResult refused = MakeFog(bad, Camera(0.0f));
+            Check(!refused.finite && refused.opaqueDistance == 0.0f, "an end, end colour distance or sun angle that is not a number: MakeFog makes nothing");
+        }
     }
 }
 
