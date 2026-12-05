@@ -138,6 +138,10 @@ target_include_directories(wxl-modern-scene PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}
 target_compile_definitions(wxl-modern-scene PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 
 enable_testing()
+
+# The native programs (wxl.gxnative, run by the Vulkan renderer): shaders/native/*.hlsl to SPIR-V beside the DLL.
+wxl_add_native_programs(wxl-modern-scene NAME wxl-modern-scene DIR shaders/native)
+
 wxl_add_load_test(wxl-modern-scene ARGS
     --expect-log "wxl-modern-scene: service wxl.scene v1 published; the depth is captured from the first world pass"
     --expect-log "wxl-modern-scene: service wxl.scene.occlusion v1 published"
