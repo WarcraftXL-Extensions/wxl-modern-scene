@@ -83,6 +83,8 @@ set_tests_properties(wxl-modern-scene-light-retail-test PROPERTIES SKIP_RETURN_C
 wxl_add_unit_test(wxl-modern-scene-fog-record-test SOURCES FogRecordTest.cpp LINK wxl-modern-scene-fog)
 wxl_add_unit_test(wxl-modern-scene-fog-state-test SOURCES FogStateTest.cpp LINK wxl-modern-scene-fog)
 wxl_add_unit_test(wxl-modern-scene-fog-styles-test SOURCES FogStylesTest.cpp LINK wxl-modern-scene-fog)
+# The fog record's edge cases: no density, the camera inside the fog, a point at the camera, the sun fog off, the far clip.
+wxl_add_unit_test(wxl-modern-scene-fog-model-edge-test SOURCES FogModelEdgeTest.cpp LINK wxl-modern-scene-fog)
 
 # A fog_styles.json of the game against the reader: the file named by WXL_FOG_STYLES_FILE (no default). Without it the test is
 # skipped (code 77).

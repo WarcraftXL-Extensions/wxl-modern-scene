@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The fog record a light state makes (fog/RetailFogModel.hpp) against numbers worked out by hand from the disassembly of the
-// retail pixel programs (the height fog's listing): the registers' columns, the height factor, the end ramp, the sun fog,
-// the colour by distance, the opaque distance, FogHeightCoefficients all 0 read as the line, and the view's end ramp.
+// The fog record a light state makes (fog/RetailFogModel.hpp) against numbers worked out by hand: the registers' columns,
+// the height factor, the end ramp, the sun fog, the colour by distance, the opaque distance, FogHeightCoefficients all 0
+// read as the line, and the view's end ramp.
 
 #include "Check.hpp"
 #include "FogTestSupport.hpp"
@@ -46,8 +46,8 @@ namespace
         const float origin[3] = {0, 0, 0};
         Check(Near(Evaluate(m, origin).t, 1.0f), "Evaluate: nothing between the camera and itself");
 
-        // 300 yards away at the camera's height (100 above FogHeight): l.103-113 x = 1 - sat(100 * 0.0012) = 0.88,
-        // ht = 1 - sat(0.18884 x^3 + 0.20615 x^2 + 0.61455 x + 0.00125); l.99-102, l.115-120 T = lerp(e^-1.5, e^-0.3, ht).
+        // 300 yards away at the camera's height (100 above FogHeight): x = 1 - sat(100 * 0.0012) = 0.88,
+        // ht = 1 - sat(0.18884 x^3 + 0.20615 x^2 + 0.61455 x + 0.00125); T = lerp(e^-1.5, e^-0.3, ht).
         const float level[3] = {300, 0, 0};
         const FogSample s = Evaluate(m, level);
         const float x = 0.88f;
@@ -62,12 +62,12 @@ namespace
         Check(l.height == 0.0f && Near(l.t, std::exp(-d * 0.005f), 1.0e-4f), "Evaluate: under the height plane, ht 0 and T = exp(-d FogDensity)");
         Check(Evaluate(m, low).t < Evaluate(m, level).t, "Evaluate: denser low (FogDensity 5) than high (FogHeightDensity 1)");
 
-        // The colour (l.178-185): at ht 0, lerp(SkyFog, EndFog, t^3) with t = len / 500.
+        // The colour: at ht 0, lerp(SkyFog, EndFog, t^3) with t = len / 500.
         const float c = d / 500.0f;
         const float wantR = 0x18 / 255.0f + c * c * c * (0x13 / 255.0f - 0x18 / 255.0f);
         Check(Near(l.colour[0], wantR, 1.0e-4f), "Evaluate: the colour runs from SkyFog to EndFog by (len / EndFogColorDistance)^3");
 
-        // The end ramp (l.114, l.121-123): FogEnd 400, at 350 yards T at most sat((1 - 350 / 400) * 1.428571).
+        // The end ramp: FogEnd 400, at 350 yards T at most sat((1 - 350 / 400) * 1.428571).
         WXL_LightState ended = Row6412();
         ended.fogEnd = 400.0f;
         ended.fogDensity = 0.0f;
@@ -76,7 +76,7 @@ namespace
         const float at350[3] = {350, 0, 0};
         Check(Near(Evaluate(e, at350).t, (1.0f - 350.0f / 400.0f) * 1.428571f, 1.0e-4f), "Evaluate: the end ramp, 0 at FogEnd from 0.3 FogEnd");
 
-        // The sun fog (l.186-197): looking straight at the sun with SunFogAngle 0.5, sf = 1: the colour is SunFogColor.
+        // The sun fog: looking straight at the sun with SunFogAngle 0.5, sf = 1: the colour is SunFogColor.
         WXL_LightState sunny = Row6412();
         sunny.sunFogColor = {1.0f, 0.0f, 0.0f};
         sunny.sunFogAngle = 0.5f;
